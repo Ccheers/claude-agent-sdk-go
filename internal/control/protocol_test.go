@@ -1829,6 +1829,38 @@ func TestPermissionCallback(t *testing.T) {
 	t.Run("callback_error", testPermissionCallbackError)
 	t.Run("no_callback_registered", testPermissionNoCallbackRegistered)
 	t.Run("callback_panic_recovery", testPermissionCallbackPanicRecovery)
+	t.Run("tool_use_id_in_context", testPermissionToolUseID)
+}
+
+// testPermissionToolUseID checks that the request's tool_use_id reaches the callback.
+func testPermissionToolUseID(t *testing.T) {
+	t.Helper()
+
+	ctx, cancel := setupControlTestContext(t, 5*time.Second)
+	defer cancel()
+
+	transport := newControlMockTransport()
+	got := make(chan string, 1)
+	callback := func(_ context.Context, _ string, _ map[string]any, permCtx ToolPermissionContext) (PermissionResult, error) {
+		got <- permCtx.ToolUseID
+		return NewPermissionResultDeny("no"), nil
+	}
+	protocol := NewProtocol(transport, WithCanUseToolCallback(callback))
+	assertControlNoError(t, protocol.Start(ctx))
+	defer func() { _ = protocol.Close() }()
+
+	request := map[string]any{
+		"type":       MessageTypeControlRequest,
+		"request_id": "req_perm_id",
+		"request": map[string]any{
+			"subtype":     SubtypeCanUseTool,
+			"tool_name":   "Bash",
+			"input":       map[string]any{"command": "ls"},
+			"tool_use_id": "toolu_123",
+		},
+	}
+	assertControlNoError(t, protocol.HandleIncomingMessage(ctx, request))
+	assertControlEqual(t, "toolu_123", <-got)
 }
 
 func testPermissionAllowCallback(t *testing.T) {

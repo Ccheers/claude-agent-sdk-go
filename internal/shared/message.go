@@ -299,6 +299,25 @@ type ResultMessage struct {
 	// merged into this turn, then any user message folded in mid-turn. Always
 	// contains UserMessageUUID and is present exactly when that is.
 	UserMessageUUIDs []string `json:"user_message_uuids,omitempty"`
+	// Origin says what started a turn that no user message started, for
+	// example a background task's completion notification
+	// ({"kind":"task-notification",...}). Nil for a turn a user message
+	// started, and when the CLI sent none.
+	Origin *ResultOrigin `json:"origin,omitempty"`
+	// APIErrorStatus is the HTTP status of the model API error that ended the
+	// turn (api_error_status), for example 402 or 429. Nil when the turn did
+	// not end on an API error or the CLI sent none.
+	APIErrorStatus *int `json:"api_error_status,omitempty"`
+}
+
+// ResultOrigin is the origin object of a ResultMessage.
+type ResultOrigin struct {
+	// Kind names the trigger, for example "task-notification".
+	Kind string `json:"kind"`
+	// Producer names the CLI component that produced the trigger, when sent.
+	Producer string `json:"producer,omitempty"`
+	// RunID is the run id of the task behind the trigger, when sent.
+	RunID string `json:"runId,omitempty"`
 }
 
 // ModelCostBasis names the price table that ModelUsage.CostUSD was priced at.

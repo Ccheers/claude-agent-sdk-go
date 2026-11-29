@@ -227,6 +227,10 @@ type ToolPermissionContext struct {
 	Signal any `json:"-"`
 	// Suggestions contains permission suggestions from CLI.
 	Suggestions []PermissionUpdate `json:"suggestions,omitempty"`
+	// ToolUseID is the tool_use id of the call being asked about (the request's
+	// tool_use_id), the same id the assistant message's tool_use block and the
+	// later tool_result carry. Empty when the CLI sent none.
+	ToolUseID string `json:"tool_use_id,omitempty"`
 }
 
 // PermissionResult is the interface for permission callback results.

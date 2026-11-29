@@ -399,6 +399,13 @@ func parseResultOptionalFields(result *shared.ResultMessage, data map[string]any
 	if denials, ok := data["permission_denials"].([]any); ok {
 		decodeInto(denials, &result.PermissionDenials)
 	}
+	if origin, ok := data["origin"].(map[string]any); ok {
+		decodeInto(origin, &result.Origin)
+	}
+	if status, ok := data["api_error_status"].(float64); ok {
+		code := int(status)
+		result.APIErrorStatus = &code
+	}
 }
 
 // decodeInto re-decodes an already decoded JSON value into a typed target.

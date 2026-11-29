@@ -27,6 +27,7 @@ func (p *Protocol) handleCanUseToolRequest(ctx context.Context, requestID string
 	if suggestions, ok := request["permission_suggestions"].([]any); ok {
 		permCtx.Suggestions = parsePermissionSuggestions(suggestions)
 	}
+	permCtx.ToolUseID, _ = request["tool_use_id"].(string)
 
 	// Get callback (thread-safe read)
 	p.mu.Lock()

@@ -28,6 +28,9 @@ type SystemMessage = shared.SystemMessage
 // ResultMessage represents a result or status message.
 type ResultMessage = shared.ResultMessage
 
+// ResultOrigin says what started a turn that no user message started (ResultMessage.Origin).
+type ResultOrigin = shared.ResultOrigin
+
 // ModelUsage is one model's token use and cost in ResultMessage.ModelUsage.
 type ModelUsage = shared.ModelUsage
 
