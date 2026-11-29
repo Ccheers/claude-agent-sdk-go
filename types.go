@@ -83,6 +83,13 @@ type RateLimitInfo = shared.RateLimitInfo
 // replaced without ending the connection, for example after /clear.
 type ConversationResetMessage = shared.ConversationResetMessage
 
+// CommandLifecycleMessage reports a state change of a user message sent
+// with a uuid: queued, started, completed or cancelled.
+type CommandLifecycleMessage = shared.CommandLifecycleMessage
+
+// CommandLifecycleState is the state a CommandLifecycleMessage reports.
+type CommandLifecycleState = shared.CommandLifecycleState
+
 // TaskStartedMessage is the typed form of a task_started system message,
 // returned by SystemMessage.AsTaskStarted. Its TaskID is the ID StopTask takes.
 type TaskStartedMessage = shared.TaskStartedMessage
@@ -147,6 +154,17 @@ const (
 
 	// Conversation replaced mid-session.
 	MessageTypeConversationReset = shared.MessageTypeConversationReset
+
+	// Lifecycle of a user message sent on the input stream.
+	MessageTypeCommandLifecycle = shared.MessageTypeCommandLifecycle
+)
+
+// Re-export command lifecycle states.
+const (
+	CommandLifecycleQueued    = shared.CommandLifecycleQueued
+	CommandLifecycleStarted   = shared.CommandLifecycleStarted
+	CommandLifecycleCompleted = shared.CommandLifecycleCompleted
+	CommandLifecycleCancelled = shared.CommandLifecycleCancelled
 )
 
 // Re-export server tool names.

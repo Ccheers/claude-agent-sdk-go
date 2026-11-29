@@ -54,6 +54,14 @@ func TestProtocolSessionControlWire(t *testing.T) {
 			wantWire: `{"subtype":"interrupt","spare_background_tasks":true}`,
 		},
 		{
+			name: "interrupt_cancel_queued",
+			call: func(ctx context.Context, p *Protocol) (any, error) {
+				return nil, p.InterruptWithOptions(ctx, InterruptOptions{CancelQueued: true})
+			},
+			response: `{"still_queued":[],"cancelled":["u1"]}`,
+			wantWire: `{"subtype":"interrupt","cancel_queued":true}`,
+		},
+		{
 			name: "get_context_usage_default",
 			call: func(ctx context.Context, p *Protocol) (any, error) {
 				return p.GetContextUsage(ctx, ContextUsageOptions{})

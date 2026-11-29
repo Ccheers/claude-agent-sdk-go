@@ -141,6 +141,7 @@ const (
 	EffortMax                       = shared.EffortMax
 	ThinkingDisplaySummarized       = shared.ThinkingDisplaySummarized
 	ThinkingDisplayOmitted          = shared.ThinkingDisplayOmitted
+	ThinkingDisplayHighlights       = shared.ThinkingDisplayHighlights
 )
 
 // Permission update type constants
@@ -257,6 +258,15 @@ func WithMaxBufferSize(size int) Option {
 func WithThinking(config ThinkingConfig) Option {
 	return func(o *Options) {
 		o.Thinking = config
+	}
+}
+
+// WithThinkingDisplay sets how thinking content comes back
+// (--thinking-display) without choosing a thinking mode, so the CLI keeps
+// its per-model default. A Display set through WithThinking wins.
+func WithThinkingDisplay(display ThinkingDisplay) Option {
+	return func(o *Options) {
+		o.ThinkingDisplay = display
 	}
 }
 

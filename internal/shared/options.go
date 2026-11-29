@@ -229,6 +229,10 @@ const (
 	ThinkingDisplaySummarized ThinkingDisplay = "summarized"
 	// ThinkingDisplayOmitted omits the thinking content.
 	ThinkingDisplayOmitted ThinkingDisplay = "omitted"
+	// ThinkingDisplayHighlights returns one short title per stretch of
+	// thinking. The API accepts it only from sessions Anthropic hosts;
+	// elsewhere the CLI falls back to omitted.
+	ThinkingDisplayHighlights ThinkingDisplay = "highlights"
 )
 
 // ThinkingConfig controls extended thinking. The implementations are
@@ -305,6 +309,10 @@ type Options struct {
 	Thinking ThinkingConfig `json:"-"`
 	// MaxThinkingTokens sets a thinking budget when Thinking is nil; 0 means unset.
 	MaxThinkingTokens int `json:"max_thinking_tokens,omitempty"`
+	// ThinkingDisplay sets how thinking content comes back (--thinking-display)
+	// and leaves the thinking mode to the CLI. A Display set on Thinking takes
+	// precedence. Empty leaves the CLI default.
+	ThinkingDisplay ThinkingDisplay `json:"thinking_display,omitempty"`
 
 	// Budget & Billing
 	MaxBudgetUSD *float64 `json:"max_budget_usd,omitempty"`

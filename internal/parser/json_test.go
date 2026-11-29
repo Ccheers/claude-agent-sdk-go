@@ -1610,6 +1610,43 @@ func TestParseConversationResetMessage(t *testing.T) {
 	}
 }
 
+// TestParseCommandLifecycleMessage tests the command_lifecycle message and its required fields.
+func TestParseCommandLifecycleMessage(t *testing.T) {
+	full := map[string]any{
+		"type":         "command_lifecycle",
+		"command_uuid": "cmd-1",
+		"state":        "cancelled",
+		"uuid":         "uuid-1",
+		"session_id":   "session-1",
+	}
+
+	msg, err := setupParserTest(t).ParseMessage(full)
+	assertParseSuccess(t, err, msg)
+	lifecycle, ok := msg.(*shared.CommandLifecycleMessage)
+	if !ok {
+		t.Fatalf("Expected *shared.CommandLifecycleMessage, got %T", msg)
+		return
+	}
+	assertMessageType(t, lifecycle, shared.MessageTypeCommandLifecycle)
+	if lifecycle.CommandUUID != "cmd-1" || lifecycle.State != shared.CommandLifecycleCancelled ||
+		lifecycle.UUID != "uuid-1" || lifecycle.SessionID != "session-1" {
+		t.Errorf("Unexpected fields: %+v", lifecycle)
+	}
+
+	for _, field := range []string{"command_uuid", "state"} {
+		t.Run("missing_"+field, func(t *testing.T) {
+			data := make(map[string]any, len(full))
+			for k, v := range full {
+				if k != field {
+					data[k] = v
+				}
+			}
+			_, err := setupParserTest(t).ParseMessage(data)
+			assertParseError(t, err, "command_lifecycle message missing "+field+" field")
+		})
+	}
+}
+
 // TestParseServerToolBlocks tests server_tool_use and advisor_tool_result blocks.
 func TestParseServerToolBlocks(t *testing.T) {
 	parser := setupParserTest(t)

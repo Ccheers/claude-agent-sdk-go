@@ -24,6 +24,9 @@ const (
 
 	// Conversation replaced mid-session, for example after /clear.
 	MessageTypeConversationReset = "conversation_reset"
+
+	// Lifecycle of a user message sent on the input stream.
+	MessageTypeCommandLifecycle = "command_lifecycle"
 )
 
 // Content block type constants
@@ -543,6 +546,41 @@ type ConversationResetMessage struct {
 // Type returns the message type for ConversationResetMessage.
 func (m *ConversationResetMessage) Type() string {
 	return MessageTypeConversationReset
+}
+
+// CommandLifecycleState is the state a CommandLifecycleMessage reports.
+type CommandLifecycleState string
+
+// CommandLifecycleState values. The CLI can send other values; they pass through.
+const (
+	// CommandLifecycleQueued: the message is waiting in the CLI's queue.
+	CommandLifecycleQueued CommandLifecycleState = "queued"
+	// CommandLifecycleStarted: a turn took the message in.
+	CommandLifecycleStarted CommandLifecycleState = "started"
+	// CommandLifecycleCompleted: the turn that took the message in has ended.
+	CommandLifecycleCompleted CommandLifecycleState = "completed"
+	// CommandLifecycleCancelled: the message will not run, for example after
+	// an interrupt with CancelQueued, or the turn that had it was stopped.
+	CommandLifecycleCancelled CommandLifecycleState = "cancelled"
+)
+
+// CommandLifecycleMessage reports a state change of a user message the
+// client sent with a uuid (StreamMessage.UUID). It is written on the same
+// stream as the turn's messages, so it is ordered with them: the cancelled
+// state of a queued message comes before the result of the turn an
+// interrupt stopped.
+type CommandLifecycleMessage struct {
+	MessageType string `json:"type"`
+	// CommandUUID is the client uuid of the user message.
+	CommandUUID string                `json:"command_uuid"`
+	State       CommandLifecycleState `json:"state"`
+	UUID        string                `json:"uuid,omitempty"`
+	SessionID   string                `json:"session_id,omitempty"`
+}
+
+// Type returns the message type for CommandLifecycleMessage.
+func (m *CommandLifecycleMessage) Type() string {
+	return MessageTypeCommandLifecycle
 }
 
 // IsAllowed returns true when the rate-limit window is healthy — i.e. the

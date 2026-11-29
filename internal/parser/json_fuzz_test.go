@@ -361,7 +361,8 @@ func isUnknownMessageType(data map[string]any) bool {
 	switch msgType {
 	case shared.MessageTypeUser, shared.MessageTypeAssistant, shared.MessageTypeSystem,
 		shared.MessageTypeResult, shared.MessageTypeControlRequest, shared.MessageTypeControlResponse,
-		shared.MessageTypeStreamEvent, shared.MessageTypeRateLimitEvent, shared.MessageTypeConversationReset:
+		shared.MessageTypeStreamEvent, shared.MessageTypeRateLimitEvent, shared.MessageTypeConversationReset,
+		shared.MessageTypeCommandLifecycle:
 		return false
 	}
 	return true

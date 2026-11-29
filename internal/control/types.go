@@ -93,6 +93,9 @@ type InterruptRequest struct {
 	// SpareBackgroundTasks ends the turn but keeps running background agents
 	// and workflows. Omitted when false, so a plain interrupt is unchanged.
 	SpareBackgroundTasks bool `json:"spare_background_tasks,omitempty"`
+	// CancelQueued also cancels the queued user messages the stopped turn has
+	// not taken in. Omitted when false.
+	CancelQueued bool `json:"cancel_queued,omitempty"`
 }
 
 // InitializeRequest performs the control protocol handshake.

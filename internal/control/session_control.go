@@ -39,6 +39,13 @@ type InterruptOptions struct {
 	// a per-task stop (WithPerTaskStopAffordance). A running observer still
 	// stops.
 	SpareBackgroundTasks bool
+	// CancelQueued also cancels the user messages still waiting in the CLI's
+	// queue that the stopped turn has not taken in, so they do not run later
+	// as turns of their own. The CLI closes each with a "cancelled"
+	// CommandLifecycleMessage. Queued messages without a uuid, such as
+	// background task notifications, are dropped as well. Without it they
+	// stay queued and run after the stopped turn ends.
+	CancelQueued bool
 }
 
 // SetMaxThinkingTokensRequest changes the thinking budget at runtime.
@@ -194,6 +201,7 @@ func (p *Protocol) InterruptWithOptions(ctx context.Context, opts InterruptOptio
 	_, err := p.SendControlRequest(ctx, InterruptRequest{
 		Subtype:              SubtypeInterrupt,
 		SpareBackgroundTasks: opts.SpareBackgroundTasks,
+		CancelQueued:         opts.CancelQueued,
 	}, defaultControlTimeout)
 	return err
 }

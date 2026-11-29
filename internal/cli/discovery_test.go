@@ -240,6 +240,29 @@ func TestThinkingFlagSupport(t *testing.T) {
 			notWants: []string{"--thinking", "--max-thinking-tokens"},
 		},
 		{
+			name:     "display alone leaves the thinking mode to the CLI",
+			options:  &shared.Options{ThinkingDisplay: shared.ThinkingDisplaySummarized},
+			want:     [][2]string{{"--thinking-display", "summarized"}},
+			notWants: []string{"--thinking", "--max-thinking-tokens"},
+		},
+		{
+			name: "display alone with max thinking tokens",
+			options: &shared.Options{
+				MaxThinkingTokens: 4000,
+				ThinkingDisplay:   shared.ThinkingDisplaySummarized,
+			},
+			want: [][2]string{{"--max-thinking-tokens", "4000"}, {"--thinking-display", "summarized"}},
+		},
+		{
+			name: "display on the thinking config wins",
+			options: &shared.Options{
+				Thinking:        shared.ThinkingConfigAdaptive{Display: shared.ThinkingDisplayOmitted},
+				ThinkingDisplay: shared.ThinkingDisplaySummarized,
+			},
+			want:     [][2]string{{"--thinking", "adaptive"}, {"--thinking-display", "omitted"}},
+			notWants: []string{"summarized"},
+		},
+		{
 			name: "disabled takes precedence over max thinking tokens",
 			options: &shared.Options{
 				MaxThinkingTokens: 9000,

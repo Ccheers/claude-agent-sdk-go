@@ -100,6 +100,8 @@ func (p *Parser) ParseMessage(data map[string]any) (shared.Message, error) {
 		return p.parseRateLimitEventMessage(data)
 	case shared.MessageTypeConversationReset:
 		return parseConversationResetMessage(data)
+	case shared.MessageTypeCommandLifecycle:
+		return parseCommandLifecycleMessage(data)
 	default:
 		return nil, nil
 	}
@@ -606,6 +608,25 @@ func parseConversationResetMessage(data map[string]any) (*shared.ConversationRes
 		UUID:              values[1],
 		SessionID:         values[2],
 	}, nil
+}
+
+func parseCommandLifecycleMessage(data map[string]any) (*shared.CommandLifecycleMessage, error) {
+	commandUUID, ok := data["command_uuid"].(string)
+	if !ok {
+		return nil, shared.NewMessageParseError("command_lifecycle message missing command_uuid field", data)
+	}
+	state, ok := data["state"].(string)
+	if !ok {
+		return nil, shared.NewMessageParseError("command_lifecycle message missing state field", data)
+	}
+	msg := &shared.CommandLifecycleMessage{
+		MessageType: shared.MessageTypeCommandLifecycle,
+		CommandUUID: commandUUID,
+		State:       shared.CommandLifecycleState(state),
+	}
+	msg.UUID, _ = data["uuid"].(string)
+	msg.SessionID, _ = data["session_id"].(string)
+	return msg, nil
 }
 
 // parseRateLimitEventMessage parses a rate_limit_event message from raw JSON

@@ -263,13 +263,23 @@ func addModelAndPromptFlags(cmd []string, options *shared.Options) []string {
 }
 
 func addThinkingFlags(cmd []string, options *shared.Options) []string {
-	if args := shared.ThinkingArgs(options.Thinking); args != nil {
-		return append(cmd, args...)
+	args := shared.ThinkingArgs(options.Thinking)
+	if args == nil && options.MaxThinkingTokens > 0 {
+		args = []string{"--max-thinking-tokens", strconv.Itoa(options.MaxThinkingTokens)}
 	}
-	if options.MaxThinkingTokens > 0 {
-		cmd = append(cmd, "--max-thinking-tokens", strconv.Itoa(options.MaxThinkingTokens))
+	if options.ThinkingDisplay != "" && !hasFlag(args, "--thinking-display") {
+		args = append(args, "--thinking-display", string(options.ThinkingDisplay))
 	}
-	return cmd
+	return append(cmd, args...)
+}
+
+func hasFlag(args []string, flag string) bool {
+	for _, arg := range args {
+		if arg == flag {
+			return true
+		}
+	}
+	return false
 }
 
 func addPermissionFlags(cmd []string, options *shared.Options) []string {
