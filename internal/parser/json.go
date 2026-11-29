@@ -267,12 +267,19 @@ func (p *Parser) parseAssistantMessage(data map[string]any) (*shared.AssistantMe
 		usage = &u
 	}
 
+	// The uuid ledger lives at the top level of the raw event, like
+	// parent_tool_use_id.
+	userMessageUUID := optionalString(data, "user_message_uuid")
+	userMessageUUIDs := optionalStringList(data, "user_message_uuids")
+
 	return &shared.AssistantMessage{
-		Content:         blocks,
-		Model:           model,
-		Error:           errorPtr,
-		ParentToolUseID: parentToolUseID,
-		Usage:           usage,
+		Content:          blocks,
+		Model:            model,
+		Error:            errorPtr,
+		ParentToolUseID:  parentToolUseID,
+		Usage:            usage,
+		UserMessageUUID:  userMessageUUID,
+		UserMessageUUIDs: userMessageUUIDs,
 	}, nil
 }
 
@@ -374,6 +381,33 @@ func parseResultOptionalFields(result *shared.ResultMessage, data map[string]any
 			}
 		}
 	}
+
+	result.UserMessageUUID = optionalString(data, "user_message_uuid")
+	result.UserMessageUUIDs = optionalStringList(data, "user_message_uuids")
+}
+
+// optionalString returns the field as a *string; absent or wrong-typed leaves it nil.
+func optionalString(data map[string]any, key string) *string {
+	if s, ok := data[key].(string); ok {
+		return &s
+	}
+	return nil
+}
+
+// optionalStringList returns the string members of an array field, dropping
+// anything else. An absent field or an array with no strings leaves it nil.
+func optionalStringList(data map[string]any, key string) []string {
+	raw, ok := data[key].([]any)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, v := range raw {
+		if s, ok := v.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // parseContentBlocks parses content blocks and drops blocks of an unknown type.

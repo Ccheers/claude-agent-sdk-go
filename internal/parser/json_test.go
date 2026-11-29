@@ -1682,6 +1682,75 @@ func TestParseServerToolBlockErrors(t *testing.T) {
 	}
 }
 
+// TestUserMessageUUIDLedger tests the client uuid ledger the CLI echoes on
+// assistant and result frames so a host can bind a reply to the send it
+// answers, including messages the CLI merged into one turn.
+func TestUserMessageUUIDLedger(t *testing.T) {
+	parser := setupParserTest(t)
+
+	assistant := map[string]any{
+		"type":               "assistant",
+		"user_message_uuid":  "u2",
+		"user_message_uuids": []any{"u1", "u2"},
+		"message": map[string]any{
+			"model":   "claude-sonnet",
+			"content": []any{map[string]any{"type": "text", "text": "ok"}},
+		},
+	}
+	msg, err := parser.ParseMessage(assistant)
+	assertNoParseError(t, err)
+	am := msg.(*shared.AssistantMessage)
+	if am.UserMessageUUID == nil || *am.UserMessageUUID != "u2" {
+		t.Errorf("assistant user_message_uuid = %v, want u2", am.UserMessageUUID)
+	}
+	if len(am.UserMessageUUIDs) != 2 || am.UserMessageUUIDs[0] != "u1" || am.UserMessageUUIDs[1] != "u2" {
+		t.Errorf("assistant user_message_uuids = %v, want [u1 u2]", am.UserMessageUUIDs)
+	}
+
+	result := map[string]any{
+		"type":               "result",
+		"subtype":            "success",
+		"duration_ms":        1.0,
+		"duration_api_ms":    1.0,
+		"is_error":           false,
+		"num_turns":          1.0,
+		"session_id":         "s1",
+		"user_message_uuid":  "u2",
+		"user_message_uuids": []any{"u1", "u2"},
+	}
+	msg, err = parser.ParseMessage(result)
+	assertNoParseError(t, err)
+	rm := msg.(*shared.ResultMessage)
+	if rm.UserMessageUUID == nil || *rm.UserMessageUUID != "u2" {
+		t.Errorf("result user_message_uuid = %v, want u2", rm.UserMessageUUID)
+	}
+	if len(rm.UserMessageUUIDs) != 2 || rm.UserMessageUUIDs[0] != "u1" {
+		t.Errorf("result user_message_uuids = %v, want [u1 u2]", rm.UserMessageUUIDs)
+	}
+
+	// Older producers omit the ledger entirely; nothing is invented.
+	for _, data := range []map[string]any{assistant, result} {
+		bare := make(map[string]any)
+		for k, v := range data {
+			if k != "user_message_uuid" && k != "user_message_uuids" {
+				bare[k] = v
+			}
+		}
+		msg, err := parser.ParseMessage(bare)
+		assertNoParseError(t, err)
+		switch m := msg.(type) {
+		case *shared.AssistantMessage:
+			if m.UserMessageUUID != nil || m.UserMessageUUIDs != nil {
+				t.Errorf("assistant without ledger should keep nil fields: %v %v", m.UserMessageUUID, m.UserMessageUUIDs)
+			}
+		case *shared.ResultMessage:
+			if m.UserMessageUUID != nil || m.UserMessageUUIDs != nil {
+				t.Errorf("result without ledger should keep nil fields: %v %v", m.UserMessageUUID, m.UserMessageUUIDs)
+			}
+		}
+	}
+}
+
 // Mock and Helper Functions
 
 func assertTextBlocks(t *testing.T, blocks []shared.ContentBlock, want ...string) {

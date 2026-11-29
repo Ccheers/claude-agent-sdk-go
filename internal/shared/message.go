@@ -144,6 +144,16 @@ type AssistantMessage struct {
 	// Usage across consecutive AssistantMessages double-counts. Nil when the CLI
 	// omits the field (e.g. synthetic messages).
 	Usage *map[string]any `json:"usage,omitempty"`
+	// UserMessageUUID is the client uuid of the user message this turn is
+	// answering. The CLI stamps it on the turn's first assistant message and
+	// again on the first one after each queued user message folded in mid-turn.
+	// Absent on other frames, on subagent frames and from older producers.
+	UserMessageUUID *string `json:"user_message_uuid,omitempty"`
+	// UserMessageUUIDs lists every client uuid this turn has consumed so far,
+	// in consumption order — including messages the CLI merged into one prompt
+	// or folded in mid-turn. Always contains UserMessageUUID and is present
+	// exactly when that is; absent from older producers.
+	UserMessageUUIDs []string `json:"user_message_uuids,omitempty"`
 }
 
 // Type returns the message type for AssistantMessage.
@@ -231,6 +241,15 @@ type ResultMessage struct {
 	Usage            *map[string]any `json:"usage,omitempty"`
 	Result           *string         `json:"result,omitempty"`
 	StructuredOutput any             `json:"structured_output,omitempty"`
+	// UserMessageUUID is the client uuid of the user message that triggered
+	// this turn, echoed back so a consumer can bind the result to the send it
+	// answers. Absent from older producers.
+	UserMessageUUID *string `json:"user_message_uuid,omitempty"`
+	// UserMessageUUIDs lists every client uuid whose prompt this turn has
+	// consumed, in consumption order: all members of a prompt batch the CLI
+	// merged into this turn, then any user message folded in mid-turn. Always
+	// contains UserMessageUUID and is present exactly when that is.
+	UserMessageUUIDs []string `json:"user_message_uuids,omitempty"`
 }
 
 // Type returns the message type for ResultMessage.
