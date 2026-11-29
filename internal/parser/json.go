@@ -191,35 +191,39 @@ func (p *Parser) parseUserMessage(data map[string]any) (*shared.UserMessage, err
 		parentToolUseID = &ptid
 	}
 
-	var toolUseResult map[string]any
-	if tur, ok := data["tool_use_result"].(map[string]any); ok {
-		toolUseResult = tur
+	msg := &shared.UserMessage{
+		UUID:            uuid,
+		ParentToolUseID: parentToolUseID,
 	}
+	setToolUseResult(msg, data["tool_use_result"])
 
 	// Handle both string content and array of content blocks
 	switch c := content.(type) {
 	case string:
-		// String content - create directly
-		return &shared.UserMessage{
-			Content:         c,
-			UUID:            uuid,
-			ParentToolUseID: parentToolUseID,
-			ToolUseResult:   toolUseResult,
-		}, nil
+		msg.Content = c
 	case []any:
-		// Array of content blocks
 		blocks, err := p.parseContentBlocks(c)
 		if err != nil {
 			return nil, err
 		}
-		return &shared.UserMessage{
-			Content:         blocks,
-			UUID:            uuid,
-			ParentToolUseID: parentToolUseID,
-			ToolUseResult:   toolUseResult,
-		}, nil
+		msg.Content = blocks
 	default:
 		return nil, shared.NewMessageParseError("invalid user message content type", data)
+	}
+	return msg, nil
+}
+
+// setToolUseResult keeps tool_use_result in every form as raw JSON, and as a
+// map when it is an object. The CLI sends a string for a failed tool call.
+func setToolUseResult(msg *shared.UserMessage, value any) {
+	if value == nil {
+		return
+	}
+	if m, ok := value.(map[string]any); ok {
+		msg.ToolUseResult = m
+	}
+	if raw, err := json.Marshal(value); err == nil {
+		msg.RawToolUseResult = raw
 	}
 }
 
@@ -278,6 +282,10 @@ func (p *Parser) parseAssistantMessage(data map[string]any) (*shared.AssistantMe
 		Error:            errorPtr,
 		ParentToolUseID:  parentToolUseID,
 		Usage:            usage,
+		MessageID:        optionalString(messageData, "id"),
+		StopReason:       optionalString(messageData, "stop_reason"),
+		UUID:             optionalString(data, "uuid"),
+		SessionID:        optionalString(data, "session_id"),
 		UserMessageUUID:  userMessageUUID,
 		UserMessageUUIDs: userMessageUUIDs,
 	}, nil
@@ -384,6 +392,27 @@ func parseResultOptionalFields(result *shared.ResultMessage, data map[string]any
 
 	result.UserMessageUUID = optionalString(data, "user_message_uuid")
 	result.UserMessageUUIDs = optionalStringList(data, "user_message_uuids")
+
+	if modelUsage, ok := data["modelUsage"].(map[string]any); ok {
+		decodeInto(modelUsage, &result.ModelUsage)
+	}
+	if denials, ok := data["permission_denials"].([]any); ok {
+		decodeInto(denials, &result.PermissionDenials)
+	}
+}
+
+// decodeInto re-decodes an already decoded JSON value into a typed target.
+// A value of the wrong shape leaves the target unset.
+func decodeInto[T any](value any, target *T) {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return
+	}
+	var typed T
+	if err := json.Unmarshal(raw, &typed); err != nil {
+		return
+	}
+	*target = typed
 }
 
 // optionalString returns the field as a *string; absent or wrong-typed leaves it nil.

@@ -28,6 +28,22 @@ type SystemMessage = shared.SystemMessage
 // ResultMessage represents a result or status message.
 type ResultMessage = shared.ResultMessage
 
+// ModelUsage is one model's token use and cost in ResultMessage.ModelUsage.
+type ModelUsage = shared.ModelUsage
+
+// ModelCostBasis names the price table that ModelUsage.CostUSD was priced at.
+type ModelCostBasis = shared.ModelCostBasis
+
+// PermissionDenial is one tool call denied during a turn (ResultMessage.PermissionDenials).
+type PermissionDenial = shared.PermissionDenial
+
+// Re-export ModelCostBasis values.
+const (
+	ModelCostBasisList    = shared.ModelCostBasisList
+	ModelCostBasisManaged = shared.ModelCostBasisManaged
+	ModelCostBasisUnknown = shared.ModelCostBasisUnknown
+)
+
 // TextBlock represents a text content block.
 type TextBlock = shared.TextBlock
 

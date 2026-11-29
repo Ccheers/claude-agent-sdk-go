@@ -78,11 +78,18 @@ type ContentBlock interface {
 
 // UserMessage represents a message from the user.
 type UserMessage struct {
-	MessageType     string         `json:"type"`
-	Content         interface{}    `json:"content"` // string or []ContentBlock
-	UUID            *string        `json:"uuid,omitempty"`
-	ParentToolUseID *string        `json:"parent_tool_use_id,omitempty"`
-	ToolUseResult   map[string]any `json:"tool_use_result,omitempty"`
+	MessageType     string      `json:"type"`
+	Content         interface{} `json:"content"` // string or []ContentBlock
+	UUID            *string     `json:"uuid,omitempty"`
+	ParentToolUseID *string     `json:"parent_tool_use_id,omitempty"`
+	// ToolUseResult is the top-level tool_use_result when it is a JSON
+	// object (edit metadata such as filePath and structuredPatch). Nil when
+	// the CLI sent another form, such as the string of a failed tool call;
+	// RawToolUseResult keeps every form.
+	ToolUseResult map[string]any `json:"tool_use_result,omitempty"`
+	// RawToolUseResult is the top-level tool_use_result as JSON, whatever its
+	// form (object, string, array). Nil when the CLI sent none or sent null.
+	RawToolUseResult json.RawMessage `json:"-"`
 }
 
 // Type returns the message type for UserMessage.
@@ -112,19 +119,42 @@ func (m *UserMessage) GetToolUseResult() map[string]any {
 }
 
 // HasToolUseResult returns true if tool use result metadata is present and non-empty.
+// It reports only the object form; see ToolUseResultString for the string form.
 func (m *UserMessage) HasToolUseResult() bool {
 	return len(m.ToolUseResult) > 0
 }
 
-// MarshalJSON implements custom JSON marshaling for UserMessage
+// ToolUseResultString returns tool_use_result when the CLI sent it as a
+// string, which it does for a tool call that failed (for example
+// "Error: File does not exist."). ok is false for any other form.
+func (m *UserMessage) ToolUseResultString() (result string, ok bool) {
+	if len(m.RawToolUseResult) == 0 || m.RawToolUseResult[0] != '"' {
+		return "", false
+	}
+	if err := json.Unmarshal(m.RawToolUseResult, &result); err != nil {
+		return "", false
+	}
+	return result, true
+}
+
+// MarshalJSON implements custom JSON marshaling for UserMessage. A
+// tool_use_result that is not an object is written from RawToolUseResult.
 func (m *UserMessage) MarshalJSON() ([]byte, error) {
 	type userMessage UserMessage
 	temp := struct {
 		Type string `json:"type"`
 		*userMessage
+		// Shallower than the embedded field of the same name, so it wins.
+		ToolUseResult any `json:"tool_use_result,omitempty"`
 	}{
 		Type:        MessageTypeUser,
 		userMessage: (*userMessage)(m),
+	}
+	switch {
+	case len(m.ToolUseResult) > 0:
+		temp.ToolUseResult = m.ToolUseResult
+	case len(m.RawToolUseResult) > 0:
+		temp.ToolUseResult = m.RawToolUseResult
 	}
 	return json.Marshal(temp)
 }
@@ -138,12 +168,23 @@ type AssistantMessage struct {
 	ParentToolUseID *string                `json:"parent_tool_use_id,omitempty"`
 	// Usage carries the token usage for this single API round-trip (input_tokens,
 	// output_tokens, cache_creation_input_tokens, cache_read_input_tokens, ...),
-	// not a running or turn-level total. The CLI does not currently expose a
-	// message ID on this event, and a single API response can be split across
-	// multiple AssistantMessage events that report identical Usage - so summing
-	// Usage across consecutive AssistantMessages double-counts. Nil when the CLI
-	// omits the field (e.g. synthetic messages).
+	// not a running or turn-level total. A single API response can be split
+	// across multiple AssistantMessage events that report identical Usage and
+	// share one MessageID - so count Usage once per MessageID; summing it across
+	// consecutive AssistantMessages double-counts. Nil when the CLI omits the
+	// field (e.g. synthetic messages).
 	Usage *map[string]any `json:"usage,omitempty"`
+	// MessageID is the API message id (message.id), shared by every
+	// AssistantMessage split from one API response. Nil when absent.
+	MessageID *string `json:"message_id,omitempty"`
+	// StopReason is message.stop_reason, for example "end_turn" or
+	// "tool_use". Nil when absent or null, which it is on a streamed frame
+	// that is not the response's last.
+	StopReason *string `json:"stop_reason,omitempty"`
+	// UUID identifies this frame in the session transcript (top-level uuid).
+	UUID *string `json:"uuid,omitempty"`
+	// SessionID is the top-level session_id. Nil when absent.
+	SessionID *string `json:"session_id,omitempty"`
 	// UserMessageUUID is the client uuid of the user message this turn is
 	// answering. The CLI stamps it on the turn's first assistant message and
 	// again on the first one after each queued user message folded in mid-turn.
@@ -241,6 +282,14 @@ type ResultMessage struct {
 	Usage            *map[string]any `json:"usage,omitempty"`
 	Result           *string         `json:"result,omitempty"`
 	StructuredOutput any             `json:"structured_output,omitempty"`
+	// ModelUsage is the CLI's modelUsage object: token use and cost per model
+	// name, for every model call of the session so far (main loop, subagents,
+	// compaction). Each result carries the running total, so read the latest
+	// one rather than summing. Nil when the CLI sent none or it did not parse.
+	ModelUsage map[string]ModelUsage `json:"modelUsage,omitempty"`
+	// PermissionDenials lists the tool calls denied during the turn. Nil when
+	// the CLI sent none or it did not parse.
+	PermissionDenials []PermissionDenial `json:"permission_denials,omitempty"`
 	// UserMessageUUID is the client uuid of the user message that triggered
 	// this turn, echoed back so a consumer can bind the result to the send it
 	// answers. Absent from older producers.
@@ -250,6 +299,52 @@ type ResultMessage struct {
 	// merged into this turn, then any user message folded in mid-turn. Always
 	// contains UserMessageUUID and is present exactly when that is.
 	UserMessageUUIDs []string `json:"user_message_uuids,omitempty"`
+}
+
+// ModelCostBasis names the price table that ModelUsage.CostUSD was priced at.
+type ModelCostBasis string
+
+// ModelCostBasis values. The CLI can send other values; they pass through.
+const (
+	// ModelCostBasisList is Claude Code's built-in list prices.
+	ModelCostBasisList ModelCostBasis = "list"
+	// ModelCostBasisManaged is the organization's managed-settings pricing.
+	ModelCostBasisManaged ModelCostBasis = "managed"
+	// ModelCostBasisUnknown means no price matched, so CostUSD is a guess.
+	ModelCostBasisUnknown ModelCostBasis = "unknown"
+)
+
+// ModelUsage is one model's entry in ResultMessage.ModelUsage. JSON keys are
+// the CLI's camelCase keys. Optional keys are pointers, nil when absent.
+type ModelUsage struct {
+	InputTokens  int `json:"inputTokens"`
+	OutputTokens int `json:"outputTokens"`
+	// ThinkingTokens is already counted inside OutputTokens.
+	ThinkingTokens           *int `json:"thinkingTokens,omitempty"`
+	CacheReadInputTokens     int  `json:"cacheReadInputTokens"`
+	CacheCreationInputTokens int  `json:"cacheCreationInputTokens"`
+	// CacheCreationEphemeral5mInputTokens and CacheCreationEphemeral1hInputTokens
+	// split CacheCreationInputTokens by cache lifetime; they can add up to less.
+	CacheCreationEphemeral5mInputTokens *int    `json:"cacheCreationEphemeral5mInputTokens,omitempty"`
+	CacheCreationEphemeral1hInputTokens *int    `json:"cacheCreationEphemeral1hInputTokens,omitempty"`
+	WebSearchRequests                   int     `json:"webSearchRequests"`
+	CostUSD                             float64 `json:"costUSD"`
+	ContextWindow                       int     `json:"contextWindow"`
+	MaxOutputTokens                     int     `json:"maxOutputTokens"`
+	// CanonicalModel is the model id used for pricing, which can differ from
+	// the map key (provider ids, aliases).
+	CanonicalModel *string `json:"canonicalModel,omitempty"`
+	// Provider is the API provider, for example "firstParty" or "bedrock".
+	Provider  *string         `json:"provider,omitempty"`
+	CostBasis *ModelCostBasis `json:"costBasis,omitempty"`
+}
+
+// PermissionDenial is one tool call denied during a turn, from the result
+// message's permission_denials list.
+type PermissionDenial struct {
+	ToolName  string         `json:"tool_name"`
+	ToolUseID string         `json:"tool_use_id"`
+	ToolInput map[string]any `json:"tool_input"`
 }
 
 // Type returns the message type for ResultMessage.
