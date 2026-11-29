@@ -33,7 +33,7 @@ parser/
 - Buffer limit: 1MB max (`MaxBufferSize`) to prevent memory exhaustion; use `NewWithSize(n)` to override
 - Speculative parsing: Match Python SDK behavior for streaming JSON
 - Type discrimination: Use `"type"` field to determine message type
-- `tool_use_result` extraction: `parseUserMessage` reads top-level `tool_use_result` map and passes it into `UserMessage.ToolUseResult`
+- `tool_use_result` extraction: `setToolUseResult` sets `UserMessage.ToolUseResult` when the top-level `tool_use_result` is an object and `RawToolUseResult` (re-marshaled JSON) for any non-null form, including the string a failed tool call sends
 - `parent_tool_use_id` extraction: read from top-level data (not nested `message`) for `UserMessage`, `AssistantMessage`, and `StreamEvent` - matches Python SDK placement
 - `AssistantMessage.Error` field: parsed from top-level `data["error"]` (not nested `data["message"]["error"]`); CLI wire format is `{"type":"assistant","error":"rate_limit","message":{...}}`; check with `HasError()` / `IsRateLimited()`
 - `usage` field placement: opposite of `parent_tool_use_id`/`error` above - nested under `message` for `AssistantMessage` (`data["message"]["usage"]`) but top-level for `ResultMessage` (`data["usage"]`)

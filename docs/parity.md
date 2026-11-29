@@ -17,18 +17,18 @@ Parity is tracked one Python PR at a time:
 
 Each row in those files has a Go status (`done`, `partial`, `pending`, or `n/a`). This document gives the overview. The tracker rows are the source of truth.
 
-Counts below compare Python SDK main (db750b2, Sep 30, 2026) with Go SDK main (de83b7d, Oct 4, 2026).
+Counts below compare Python SDK main (db750b2, Sep 30, 2026) with Go SDK main (de83b7d, Oct 4, 2026), updated for the fork commits that follow CLI 2.1.326 (Nov 29, 2026).
 
 | Category | Python SDK | Go SDK | Notes |
 |:---------|:-----------|:-------|:------|
-| Client methods | 15 | 18 | 14 Python methods have a Go equivalent; 1 is pending; Go adds `QueryStream`, `GetStreamIssues`, `GetStreamStats` |
+| Client methods | 15 | 26 | All 15 Python methods have a Go equivalent; Go adds `QueryStream`, `GetStreamIssues`, `GetStreamStats` and 7 methods from the TypeScript SDK (see "Methods From the TypeScript SDK") |
 | Hook events | 10 | 10 | All 10 events ported |
 | Message types (top level) | 7 | 7 (+`RawControlMessage`) | All 7 ported; Python also has 6 typed `SystemMessage` subclasses: Go has the 4 task ones as typed views of `SystemMessage`, 2 are pending |
 | Content block types | 6 | 6 | All 6 ported |
 | Error types | 7 | 6 (+`BaseError`) | `ResultError` pending |
-| Permission modes | 6 | 4 | `dontAsk` and `auto` pending |
+| Permission modes | 6 | 6 | All ported |
 | Option fields | 49 (`ClaudeAgentOptions`) | 41 (`Options`), 64 `With*` constructors | See the option table for the missing fields |
-| Sandbox config | 3 types | 3 types | 4 `SandboxNetworkConfig` fields pending |
+| Sandbox config | 3 types | 6 types | All Python fields ported; Go also has the CLI 2.1.326 filesystem, TLS and ripgrep settings |
 
 
 ### Contributor Go PRs (merged Oct 4-5, 2026)
@@ -97,7 +97,7 @@ These contributor PRs merged after v0.8.0: #164-#169 on Oct 4 (in v0.9.0), #187 
 | `reconnect_mcp_server(name)` | `ReconnectMcpServer(ctx, serverName)` | PARITY |
 | `toggle_mcp_server(name, enabled)` | `ToggleMcpServer(ctx, serverName, enabled)` | PARITY |
 | `stop_task(task_id)` | `StopTask(ctx, taskID)` | PARITY |
-| `get_context_usage()` | - | PENDING (README #39) |
+| `get_context_usage()` | `GetContextUsage(ctx, opts)` | PARITY (typed `ContextUsage`; `opts.Detail` is the TS `detail`) |
 | `async with` context manager | `WithClient()` helper | PARITY (Go-idiomatic resource management) |
 
 ### Go SDK Additional Methods
@@ -108,6 +108,22 @@ These contributor PRs merged after v0.8.0: #164-#169 on Oct 4 (in v0.9.0), #187 
 | `GetStreamIssues()` | Get validation issues from stream |
 | `GetStreamStats()` | Get stream statistics |
 | `Done()` / `Err()` | Report when the CLI process exits and why. Python's `receive_messages()` raises the `ProcessError`; a Go channel cannot carry it, so these follow `context.Context`. A clean exit gives a `*ConnectionError`; Python's stream just ends |
+
+### Methods From the TypeScript SDK
+
+These follow the TypeScript SDK (0.3.326, CLI 2.1.326), which has them and the Python SDK does not. They go through the optional `sessionController` transport interface, so a custom `Transport` without them still compiles and these methods return an error.
+
+| TypeScript SDK | Go SDK | Control request |
+|:---------------|:-------|:----------------|
+| `interrupt()` (`spare_background_tasks`) | `InterruptWithOptions(ctx, InterruptOptions{SpareBackgroundTasks})` | `interrupt` |
+| `setMaxThinkingTokens(n \| null)` | `SetMaxThinkingTokens(ctx, *int)` (nil sends null) | `set_max_thinking_tokens` |
+| `applyFlagSettings(settings)` | `ApplyFlagSettings(ctx, FlagSettings)` (typed effortLevel/model/agent/ultracode, `Clear`, `Extra`) | `apply_flag_settings` |
+| `mcpAuthenticate(name, redirectUri, {redirectUriOnly})` | `McpAuthenticate(ctx, name, McpAuthenticateOptions)` | `mcp_authenticate` |
+| `mcpSubmitOAuthCallbackUrl(name, url)` | `McpSubmitOAuthCallbackURL(ctx, name, url)` | `mcp_oauth_callback_url` |
+| `mcpClearAuth(name)` | `McpClearAuth(ctx, name)` | `mcp_clear_auth` |
+| `getTaskOutput(taskId)` | `GetTaskOutput(ctx, taskID)` | `get_task_output` |
+| `onElicitation` option | `WithOnElicitation(cb)`; no callback declines | incoming `elicitation` |
+| `perTaskStopAffordance` option | `WithPerTaskStopAffordance(bool)` | `initialize` field |
 
 ---
 
@@ -192,10 +208,10 @@ These contributor PRs merged after v0.8.0: #164-#169 on Oct 4 (in v0.9.0), #187 
 | Python SDK | Go SDK | Status |
 |:-----------|:-------|:-------|
 | `Message` (union) | `Message` interface | PARITY |
-| `UserMessage` | `UserMessage` struct | PARITY |
-| `AssistantMessage` | `AssistantMessage` struct | PARITY |
+| `UserMessage` | `UserMessage` struct | PARITY (`tool_use_result` of any form is in `RawToolUseResult`; `ToolUseResult` is the object form, `ToolUseResultString()` the string form) |
+| `AssistantMessage` | `AssistantMessage` struct | PARITY (`message_id`, `stop_reason`, `session_id`, `uuid` are `*string`) |
 | `SystemMessage` | `SystemMessage` struct | PARITY |
-| `ResultMessage` | `ResultMessage` struct | PARITY (`stop_reason` is `StopReason *string`; some newer fields pending, for example `api_error_status`, `terminal_reason`, `model_usage`) |
+| `ResultMessage` | `ResultMessage` struct | PARITY (`stop_reason` is `StopReason *string`, `model_usage` is `ModelUsage map[string]ModelUsage`, `permission_denials` is `PermissionDenials`; `api_error_status`, `terminal_reason` and `uuid` pending) |
 | `StreamEvent` | `StreamEvent` struct | PARITY |
 | `RateLimitEvent` | `RateLimitEventMessage` struct | PARITY (README #15; Go does not reject a message without `uuid` or `session_id`, and keeps the extra `IsUsingOverage`) |
 | `ConversationResetMessage` | `ConversationResetMessage` struct | PARITY |
@@ -359,8 +375,8 @@ Go SDK provides idiomatic helper functions following the `os.IsNotExist` pattern
 | `mcp.types.ToolAnnotations` | `ToolAnnotations` struct | PARITY |
 | `McpServerConfig` (union) | `McpServerConfig` interface | PARITY |
 | `McpStdioServerConfig` | `McpStdioServerConfig` | PARITY |
-| `McpSSEServerConfig` | `McpSSEServerConfig` | PARITY |
-| `McpHttpServerConfig` | `McpHTTPServerConfig` | PARITY |
+| `McpSSEServerConfig` | `McpSSEServerConfig` | PARITY (Go also has CLI `oauth` as `McpOAuthConfig` and `headersHelper`) |
+| `McpHttpServerConfig` | `McpHTTPServerConfig` | PARITY (Go also has CLI `oauth` as `McpOAuthConfig` and `headersHelper`) |
 | `McpSdkServerConfig` | `McpSdkServerConfig` | PARITY |
 | `McpClaudeAIProxyServerConfig` | - | NOT PORTED (Go has only the `McpServerConfigTypeClaudeAI` status constant) |
 | `McpStatusResponse` | `McpStatusResponse` | PARITY |
@@ -403,8 +419,8 @@ Go SDK provides idiomatic helper functions following the `os.IsNotExist` pattern
 | `"acceptEdits"` | `PermissionModeAcceptEdits` | PARITY |
 | `"plan"` | `PermissionModePlan` | PARITY |
 | `"bypassPermissions"` | `PermissionModeBypassPermissions` | PARITY |
-| `"dontAsk"` | - | PENDING (README #25) |
-| `"auto"` | - | PENDING (README #46) |
+| `"dontAsk"` | `PermissionModeDontAsk` | PARITY |
+| `"auto"` | `PermissionModeAuto` | PARITY |
 
 ---
 
@@ -413,7 +429,7 @@ Go SDK provides idiomatic helper functions following the `os.IsNotExist` pattern
 | Python SDK | Go SDK | Status |
 |:-----------|:-------|:-------|
 | `SandboxSettings` | `SandboxSettings` struct | PARITY |
-| `SandboxNetworkConfig` | `SandboxNetworkConfig` struct | PARTIAL (see fields) |
+| `SandboxNetworkConfig` | `SandboxNetworkConfig` struct | PARITY |
 | `SandboxIgnoreViolations` | `SandboxIgnoreViolations` struct | PARITY |
 
 ### SandboxSettings Fields
@@ -427,6 +443,9 @@ Go SDK provides idiomatic helper functions following the `os.IsNotExist` pattern
 | `network` | `Network` | PARITY |
 | `ignoreViolations` | `IgnoreViolations` | PARITY |
 | `enableWeakerNestedSandbox` | `EnableWeakerNestedSandbox` | PARITY |
+| - | `FailIfUnavailable`, `Filesystem`, `AllowNestedUserNamespaces`, `EnableWeakerNetworkIsolation`, `AllowAppleEvents`, `Ripgrep`, `BwrapPath`, `SocatPath` | GO EXTRA (CLI 2.1.326 sandbox schema; `credentials` not ported) |
+
+Booleans are `*bool`: nil leaves the key out, so false can be sent. `WithSandbox` merges over the `sandbox` object of `WithSettings` (inline JSON or a file path) key by key; `Connect` fails when that settings value cannot be loaded.
 
 ### SandboxNetworkConfig Fields
 
@@ -437,7 +456,8 @@ Go SDK provides idiomatic helper functions following the `os.IsNotExist` pattern
 | `allowAllUnixSockets` | `AllowAllUnixSockets` | PARITY |
 | `httpProxyPort` | `HTTPProxyPort` | PARITY |
 | `socksProxyPort` | `SOCKSProxyPort` | PARITY |
-| `allowedDomains`, `deniedDomains`, `allowManagedDomainsOnly`, `allowMachLookup` | - | PENDING (post-snapshot P13) |
+| `allowedDomains`, `deniedDomains`, `allowManagedDomainsOnly`, `allowMachLookup` | `AllowedDomains`, `DeniedDomains`, `AllowManagedDomainsOnly`, `AllowMachLookup` | PARITY (post-snapshot P13) |
+| - | `StrictAllowlist`, `TLSTerminate` | GO EXTRA (CLI 2.1.326 schema) |
 
 ---
 
