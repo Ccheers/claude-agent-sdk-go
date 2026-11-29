@@ -90,6 +90,9 @@ type Response struct {
 type InterruptRequest struct {
 	// Subtype is always SubtypeInterrupt.
 	Subtype string `json:"subtype"`
+	// SpareBackgroundTasks ends the turn but keeps running background agents
+	// and workflows. Omitted when false, so a plain interrupt is unchanged.
+	SpareBackgroundTasks bool `json:"spare_background_tasks,omitempty"`
 }
 
 // InitializeRequest performs the control protocol handshake.
@@ -112,6 +115,11 @@ type InitializeRequest struct {
 	// Skills filters the discovered Skills. A pointer keeps an empty list
 	// (disable all) distinct from absent (no filter), as in Python.
 	Skills *[]string `json:"skills,omitempty"`
+	// PerTaskStopAffordance declares that this client can stop each
+	// background task (StopTask), so an interrupt spares running background
+	// agents and workflows. Omitted when false: the CLI then fails closed
+	// and an interrupt kills them.
+	PerTaskStopAffordance bool `json:"perTaskStopAffordance,omitempty"`
 }
 
 // InitializeResponse contains the CLI's response to initialization.

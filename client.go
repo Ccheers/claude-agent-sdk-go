@@ -57,6 +57,24 @@ type Client interface {
 	// configuration. A disabled server shows status "disabled" in GetMcpStatus.
 	// Only works in streaming mode (after Connect()).
 	ToggleMcpServer(ctx context.Context, serverName string, enabled bool) error
+	// InterruptWithOptions interrupts the current turn like Interrupt, with
+	// options such as SpareBackgroundTasks.
+	InterruptWithOptions(ctx context.Context, opts InterruptOptions) error
+	// GetContextUsage returns a breakdown of the context window by category.
+	GetContextUsage(ctx context.Context, opts ContextUsageOptions) (*ContextUsage, error)
+	// SetMaxThinkingTokens sets the thinking budget for the rest of the
+	// session; nil resets it to the session default.
+	SetMaxThinkingTokens(ctx context.Context, maxThinkingTokens *int) error
+	// ApplyFlagSettings merges settings into the flag settings layer.
+	ApplyFlagSettings(ctx context.Context, settings FlagSettings) error
+	// McpAuthenticate starts the OAuth sign-in of an HTTP or SSE MCP server.
+	McpAuthenticate(ctx context.Context, serverName string, opts McpAuthenticateOptions) (*McpAuthenticateResult, error)
+	// McpSubmitOAuthCallbackURL finishes an MCP sign-in with its redirect URL.
+	McpSubmitOAuthCallbackURL(ctx context.Context, serverName, callbackURL string) error
+	// McpClearAuth removes the stored OAuth tokens of an MCP server.
+	McpClearAuth(ctx context.Context, serverName string) error
+	// GetTaskOutput reads the end of a background shell or Monitor task's output.
+	GetTaskOutput(ctx context.Context, taskID string) (*TaskOutput, error)
 	GetStreamIssues() []StreamIssue
 	GetStreamStats() StreamStats
 	GetServerInfo(ctx context.Context) (map[string]interface{}, error)

@@ -271,6 +271,11 @@ type Options struct {
 	// Partial Message Streaming
 	IncludePartialMessages bool `json:"include_partial_messages,omitempty"`
 
+	// PerTaskStopAffordance declares on initialize that the caller lets the
+	// user stop each background task (StopTask), so an interrupt spares
+	// running background agents and workflows instead of killing them.
+	PerTaskStopAffordance bool `json:"per_task_stop_affordance,omitempty"`
+
 	// EnableFileCheckpointing enables file change tracking for rewind support.
 	// When enabled, files can be rewound to their state at any user message
 	// using Client.RewindFiles().

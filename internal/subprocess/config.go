@@ -154,6 +154,78 @@ func (t *Transport) ToggleMcpServer(ctx context.Context, serverName string, enab
 	return protocol.ToggleMcpServer(ctx, serverName, enabled)
 }
 
+// InterruptWithOptions interrupts the current turn with options.
+func (t *Transport) InterruptWithOptions(ctx context.Context, opts control.InterruptOptions) error {
+	protocol, err := t.connectedProtocol()
+	if err != nil {
+		return err
+	}
+	return protocol.InterruptWithOptions(ctx, opts)
+}
+
+// GetContextUsage returns a breakdown of the current context window.
+func (t *Transport) GetContextUsage(ctx context.Context, opts control.ContextUsageOptions) (*control.ContextUsage, error) {
+	protocol, err := t.connectedProtocol()
+	if err != nil {
+		return nil, err
+	}
+	return protocol.GetContextUsage(ctx, opts)
+}
+
+// SetMaxThinkingTokens sets the thinking budget; nil resets it to the session default.
+func (t *Transport) SetMaxThinkingTokens(ctx context.Context, maxThinkingTokens *int) error {
+	protocol, err := t.connectedProtocol()
+	if err != nil {
+		return err
+	}
+	return protocol.SetMaxThinkingTokens(ctx, maxThinkingTokens)
+}
+
+// ApplyFlagSettings merges settings into the flag settings layer.
+func (t *Transport) ApplyFlagSettings(ctx context.Context, settings control.FlagSettings) error {
+	protocol, err := t.connectedProtocol()
+	if err != nil {
+		return err
+	}
+	return protocol.ApplyFlagSettings(ctx, settings)
+}
+
+// McpAuthenticate starts the OAuth sign-in of an MCP server.
+func (t *Transport) McpAuthenticate(ctx context.Context, serverName string, opts control.McpAuthenticateOptions) (*control.McpAuthenticateResult, error) {
+	protocol, err := t.connectedProtocol()
+	if err != nil {
+		return nil, err
+	}
+	return protocol.McpAuthenticate(ctx, serverName, opts)
+}
+
+// McpSubmitOAuthCallbackURL finishes an MCP sign-in with its redirect URL.
+func (t *Transport) McpSubmitOAuthCallbackURL(ctx context.Context, serverName, callbackURL string) error {
+	protocol, err := t.connectedProtocol()
+	if err != nil {
+		return err
+	}
+	return protocol.McpSubmitOAuthCallbackURL(ctx, serverName, callbackURL)
+}
+
+// McpClearAuth removes the stored OAuth tokens of an MCP server.
+func (t *Transport) McpClearAuth(ctx context.Context, serverName string) error {
+	protocol, err := t.connectedProtocol()
+	if err != nil {
+		return err
+	}
+	return protocol.McpClearAuth(ctx, serverName)
+}
+
+// GetTaskOutput reads the end of a background task's output.
+func (t *Transport) GetTaskOutput(ctx context.Context, taskID string) (*control.TaskOutput, error) {
+	protocol, err := t.connectedProtocol()
+	if err != nil {
+		return nil, err
+	}
+	return protocol.GetTaskOutput(ctx, taskID)
+}
+
 // buildProtocolOptions constructs control protocol options from transport configuration.
 func (t *Transport) buildProtocolOptions() []control.ProtocolOption {
 	var opts []control.ProtocolOption
@@ -178,6 +250,9 @@ func (t *Transport) buildProtocolOptions() []control.ProtocolOption {
 	}
 	if skillsOpt := t.skillsProtocolOption(); skillsOpt != nil {
 		opts = append(opts, skillsOpt)
+	}
+	if t.options.PerTaskStopAffordance {
+		opts = append(opts, control.WithPerTaskStopAffordance(true))
 	}
 	return opts
 }

@@ -81,6 +81,9 @@ type Protocol struct {
 	// skills is sent in initialize only when set; nil means no filter.
 	skills *[]string
 
+	// perTaskStopAffordance is sent in initialize when true.
+	perTaskStopAffordance bool
+
 	// Background goroutine management
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -144,6 +147,14 @@ func WithSkills(skills []string) ProtocolOption {
 	return func(p *Protocol) {
 		list := append([]string{}, skills...)
 		p.skills = &list
+	}
+}
+
+// WithPerTaskStopAffordance declares in the initialize request that the
+// client can stop each background task, so an interrupt spares them.
+func WithPerTaskStopAffordance(declared bool) ProtocolOption {
+	return func(p *Protocol) {
+		p.perTaskStopAffordance = declared
 	}
 }
 
@@ -558,6 +569,7 @@ func (p *Protocol) Initialize(ctx context.Context) (*InitializeResponse, error) 
 			initReq.Agents = p.agents
 		}
 		initReq.Skills = p.skills
+		initReq.PerTaskStopAffordance = p.perTaskStopAffordance
 
 		// Send initialize request
 		result, err := p.SendControlRequest(ctx, initReq, p.initTimeout)
@@ -634,11 +646,7 @@ func (p *Protocol) IsInitialized() bool {
 
 // Interrupt sends an interrupt control request to the CLI.
 func (p *Protocol) Interrupt(ctx context.Context) error {
-	_, err := p.SendControlRequest(ctx, InterruptRequest{
-		Subtype: SubtypeInterrupt,
-	}, 5*time.Second)
-
-	return err
+	return p.InterruptWithOptions(ctx, InterruptOptions{})
 }
 
 // SetModel changes the AI model during a streaming session.

@@ -663,6 +663,18 @@ func WithIncludePartialMessages(include bool) Option {
 	}
 }
 
+// WithPerTaskStopAffordance declares on initialize that the caller lets the
+// user stop each background task with Client.StopTask. The CLI then spares
+// running background agents and workflows on an interrupt (only the turn
+// stops). Without it the CLI fails closed and an interrupt kills them. A
+// one-shot Query, whose stdin closes, still kills them when the result is
+// released.
+func WithPerTaskStopAffordance(declared bool) Option {
+	return func(o *Options) {
+		o.PerTaskStopAffordance = declared
+	}
+}
+
 // WithPartialStreaming is a convenience function that enables partial message streaming.
 // Equivalent to WithIncludePartialMessages(true).
 func WithPartialStreaming() Option {

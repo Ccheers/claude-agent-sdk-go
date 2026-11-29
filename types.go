@@ -267,6 +267,13 @@ const (
 // and Client.Err. The subprocess transport does; for one that does not,
 // Client.Done closes on Disconnect.
 //
+// A Transport can also send the session control requests behind
+// Client.InterruptWithOptions, GetContextUsage, SetMaxThinkingTokens,
+// ApplyFlagSettings, McpAuthenticate, McpSubmitOAuthCallbackURL,
+// McpClearAuth and GetTaskOutput by implementing methods of the same
+// signatures. The subprocess transport does; for one that does not, those
+// Client methods return an error.
+//
 // A Transport can also keep the CLI's initialize response by implementing
 // InitializationResult() map[string]interface{}; Client.GetServerInfo returns
 // it. The subprocess transport does.

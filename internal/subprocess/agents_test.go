@@ -255,3 +255,13 @@ func TestBuildProtocolOptionsElicitation(t *testing.T) {
 		t.Errorf("with callback: %d opts, want 1", len(opts))
 	}
 }
+
+// TestBuildProtocolOptionsPerTaskStopAffordance adds the option only when declared.
+func TestBuildProtocolOptionsPerTaskStopAffordance(t *testing.T) {
+	for _, declared := range []bool{false, true} {
+		opts := New("/usr/bin/claude", &shared.Options{PerTaskStopAffordance: declared}, "sdk-go").buildProtocolOptions()
+		if got := len(opts) == 1; got != declared {
+			t.Errorf("declared=%v: %d opts", declared, len(opts))
+		}
+	}
+}
