@@ -1190,8 +1190,8 @@ func TestSandboxFlagSupport(t *testing.T) {
 			name: "sandbox_enabled",
 			options: &shared.Options{
 				Sandbox: &shared.SandboxSettings{
-					Enabled:                  true,
-					AutoAllowBashIfSandboxed: true,
+					Enabled:                  boolPtr(true),
+					AutoAllowBashIfSandboxed: boolPtr(true),
 				},
 				SettingSources: []shared.SettingSource{},
 			},
@@ -1201,7 +1201,7 @@ func TestSandboxFlagSupport(t *testing.T) {
 			name: "sandbox_with_excluded_commands",
 			options: &shared.Options{
 				Sandbox: &shared.SandboxSettings{
-					Enabled:          true,
+					Enabled:          boolPtr(true),
 					ExcludedCommands: []string{"docker", "git"},
 				},
 				SettingSources: []shared.SettingSource{},
@@ -1212,10 +1212,10 @@ func TestSandboxFlagSupport(t *testing.T) {
 			name: "sandbox_with_network_config",
 			options: &shared.Options{
 				Sandbox: &shared.SandboxSettings{
-					Enabled: true,
+					Enabled: boolPtr(true),
 					Network: &shared.SandboxNetworkConfig{
 						AllowUnixSockets:  []string{"/var/run/docker.sock"},
-						AllowLocalBinding: true,
+						AllowLocalBinding: boolPtr(true),
 					},
 				},
 				SettingSources: []shared.SettingSource{},
@@ -1234,7 +1234,7 @@ func TestSandboxFlagSupport(t *testing.T) {
 			name: "sandbox_with_ignore_violations",
 			options: &shared.Options{
 				Sandbox: &shared.SandboxSettings{
-					Enabled: true,
+					Enabled: boolPtr(true),
 					IgnoreViolations: &shared.SandboxIgnoreViolations{
 						File:    []string{"/tmp/*"},
 						Network: []string{"localhost"},
@@ -1420,7 +1420,7 @@ func TestSandboxWithExistingSettings(t *testing.T) {
 	options := &shared.Options{
 		Settings: &existingSettings,
 		Sandbox: &shared.SandboxSettings{
-			Enabled: true,
+			Enabled: boolPtr(true),
 		},
 		SettingSources: []shared.SettingSource{},
 	}
@@ -1973,3 +1973,5 @@ func TestCommonCLILocationsWindowsNativeOnly(t *testing.T) {
 		}
 	}
 }
+
+func boolPtr(b bool) *bool { return &b }

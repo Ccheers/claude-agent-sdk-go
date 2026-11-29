@@ -104,6 +104,8 @@ func TestPermissionModeOptions(t *testing.T) {
 		{"accept_edits", PermissionModeAcceptEdits},
 		{"plan", PermissionModePlan},
 		{"bypass_permissions", PermissionModeBypassPermissions},
+		{"dont_ask", PermissionModeDontAsk},
+		{"auto", PermissionModeAuto},
 	}
 
 	for _, test := range tests {
@@ -2210,19 +2212,19 @@ func TestWithSandbox(t *testing.T) {
 		{
 			name: "full_sandbox_settings",
 			sandbox: &SandboxSettings{
-				Enabled:                  true,
-				AutoAllowBashIfSandboxed: true,
+				Enabled:                  boolPtr(true),
+				AutoAllowBashIfSandboxed: boolPtr(true),
 				ExcludedCommands:         []string{"docker", "git"},
-				AllowUnsandboxedCommands: false,
+				AllowUnsandboxedCommands: boolPtr(false),
 				Network: &SandboxNetworkConfig{
 					AllowUnixSockets:  []string{"/var/run/docker.sock"},
-					AllowLocalBinding: true,
+					AllowLocalBinding: boolPtr(true),
 				},
 				IgnoreViolations: &SandboxIgnoreViolations{
 					File:    []string{"/tmp/*"},
 					Network: []string{"localhost"},
 				},
-				EnableWeakerNestedSandbox: false,
+				EnableWeakerNestedSandbox: boolPtr(false),
 			},
 			validate: func(t *testing.T, options *Options) {
 				t.Helper()
@@ -2239,7 +2241,7 @@ func TestWithSandbox(t *testing.T) {
 		{
 			name: "minimal_sandbox_enabled",
 			sandbox: &SandboxSettings{
-				Enabled: true,
+				Enabled: boolPtr(true),
 			},
 			validate: func(t *testing.T, options *Options) {
 				t.Helper()
@@ -2333,8 +2335,8 @@ func TestWithSandboxNetwork(t *testing.T) {
 			name: "full_network_config",
 			network: &SandboxNetworkConfig{
 				AllowUnixSockets:    []string{"/var/run/docker.sock", "/tmp/socket"},
-				AllowAllUnixSockets: false,
-				AllowLocalBinding:   true,
+				AllowAllUnixSockets: boolPtr(false),
+				AllowLocalBinding:   boolPtr(true),
 				HTTPProxyPort:       intPtr(8080),
 				SOCKSProxyPort:      intPtr(1080),
 			},
@@ -2372,7 +2374,7 @@ func TestSandboxOptionsComposition(t *testing.T) {
 		WithAutoAllowBashIfSandboxed(true),
 		WithSandboxExcludedCommands("docker", "git"),
 		WithSandboxNetwork(&SandboxNetworkConfig{
-			AllowLocalBinding: true,
+			AllowLocalBinding: boolPtr(true),
 		}),
 	)
 
@@ -2389,8 +2391,8 @@ func TestSandboxOptionOverride(t *testing.T) {
 		options := NewOptions(
 			WithSandboxEnabled(true),
 			WithSandbox(&SandboxSettings{
-				Enabled:                  false,
-				AutoAllowBashIfSandboxed: true,
+				Enabled:                  boolPtr(false),
+				AutoAllowBashIfSandboxed: boolPtr(true),
 			}),
 		)
 		assertOptionsSandboxEnabled(t, options, false)
@@ -2413,8 +2415,8 @@ func TestSandboxIntegrationWithOtherOptions(t *testing.T) {
 		WithSystemPrompt("You are a helpful assistant"),
 		WithModel("claude-3-5-sonnet-20241022"),
 		WithSandbox(&SandboxSettings{
-			Enabled:                  true,
-			AutoAllowBashIfSandboxed: true,
+			Enabled:                  boolPtr(true),
+			AutoAllowBashIfSandboxed: boolPtr(true),
 		}),
 		WithPermissionMode(PermissionModeAcceptEdits),
 	)
@@ -2457,8 +2459,8 @@ func assertOptionsSandboxEnabled(t *testing.T, options *Options, expected bool) 
 		t.Error("Expected Sandbox to be set, got nil")
 		return
 	}
-	if options.Sandbox.Enabled != expected {
-		t.Errorf("Expected Sandbox.Enabled = %v, got %v", expected, options.Sandbox.Enabled)
+	if boolValue(options.Sandbox.Enabled) != expected {
+		t.Errorf("Expected Sandbox.Enabled = %v, got %v", expected, boolValue(options.Sandbox.Enabled))
 	}
 }
 
@@ -2469,8 +2471,8 @@ func assertOptionsSandboxAutoAllow(t *testing.T, options *Options, expected bool
 		t.Error("Expected Sandbox to be set, got nil")
 		return
 	}
-	if options.Sandbox.AutoAllowBashIfSandboxed != expected {
-		t.Errorf("Expected Sandbox.AutoAllowBashIfSandboxed = %v, got %v", expected, options.Sandbox.AutoAllowBashIfSandboxed)
+	if boolValue(options.Sandbox.AutoAllowBashIfSandboxed) != expected {
+		t.Errorf("Expected Sandbox.AutoAllowBashIfSandboxed = %v, got %v", expected, boolValue(options.Sandbox.AutoAllowBashIfSandboxed))
 	}
 }
 
@@ -2481,8 +2483,8 @@ func assertOptionsSandboxAllowUnsandboxed(t *testing.T, options *Options, expect
 		t.Error("Expected Sandbox to be set, got nil")
 		return
 	}
-	if options.Sandbox.AllowUnsandboxedCommands != expected {
-		t.Errorf("Expected Sandbox.AllowUnsandboxedCommands = %v, got %v", expected, options.Sandbox.AllowUnsandboxedCommands)
+	if boolValue(options.Sandbox.AllowUnsandboxedCommands) != expected {
+		t.Errorf("Expected Sandbox.AllowUnsandboxedCommands = %v, got %v", expected, boolValue(options.Sandbox.AllowUnsandboxedCommands))
 	}
 }
 
@@ -2535,8 +2537,8 @@ func assertOptionsSandboxNetworkAllowLocalBinding(t *testing.T, options *Options
 		t.Error("Expected Sandbox.Network to be set, got nil")
 		return
 	}
-	if options.Sandbox.Network.AllowLocalBinding != expected {
-		t.Errorf("Expected Network.AllowLocalBinding = %v, got %v", expected, options.Sandbox.Network.AllowLocalBinding)
+	if boolValue(options.Sandbox.Network.AllowLocalBinding) != expected {
+		t.Errorf("Expected Network.AllowLocalBinding = %v, got %v", expected, boolValue(options.Sandbox.Network.AllowLocalBinding))
 	}
 }
 
@@ -3751,3 +3753,8 @@ func TestWithSdkMcpServer(t *testing.T) {
 		}
 	})
 }
+
+func boolPtr(b bool) *bool { return &b }
+
+// boolValue reads an optional bool, nil as false.
+func boolValue(b *bool) bool { return b != nil && *b }

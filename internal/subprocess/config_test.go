@@ -3,7 +3,10 @@ package subprocess
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -574,4 +577,70 @@ func assertEnvLastValue(t *testing.T, env []string, key, expected string) {
 
 func stringPtr(s string) *string {
 	return &s
+}
+
+// TestConnectFailsOnUnreadableSettingsWithSandbox pins that a WithSettings
+// value WithSandbox cannot merge into fails Connect instead of being dropped.
+func TestConnectFailsOnUnreadableSettingsWithSandbox(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "absent.json")
+	enabled := true
+	transport := New("/nonexistent/claude", &shared.Options{
+		Settings: &missing,
+		Sandbox:  &shared.SandboxSettings{Enabled: &enabled},
+	}, "sdk-go")
+	err := transport.Connect(context.Background())
+	var connErr *shared.ConnectionError
+	if !errors.As(err, &connErr) || !strings.Contains(err.Error(), "failed to load settings") {
+		t.Fatalf("Connect error = %v, want a ConnectionError about settings", err)
+	}
+	if transport.IsConnected() {
+		t.Error("transport is connected after the failure")
+	}
+}
+
+// TestGenerateMcpConfigFileRemoteServerAuth pins the CLI keys of the oauth
+// and headersHelper fields of SSE and HTTP servers.
+func TestGenerateMcpConfigFileRemoteServerAuth(t *testing.T) {
+	transport := New("/usr/bin/claude", &shared.Options{McpServers: map[string]shared.McpServerConfig{
+		"linear": &shared.McpHTTPServerConfig{
+			Type:          shared.McpServerTypeHTTP,
+			URL:           "https://mcp.linear.app/mcp",
+			HeadersHelper: "/usr/local/bin/linear-token",
+			OAuth: &shared.McpOAuthConfig{
+				ClientID:              "client-1",
+				CallbackPort:          53682,
+				AuthServerMetadataURL: "https://auth.linear.app/.well-known/oauth-authorization-server",
+				Scopes:                "read write",
+			},
+		},
+		"events": &shared.McpSSEServerConfig{
+			Type:  shared.McpServerTypeSSE,
+			URL:   "https://events.example.com/sse",
+			OAuth: &shared.McpOAuthConfig{ClientID: "client-2"},
+		},
+		"plain": &shared.McpHTTPServerConfig{Type: shared.McpServerTypeHTTP, URL: "https://x.example.com/mcp"},
+	}}, "sdk-go")
+	path, err := transport.generateMcpConfigFile()
+	if err != nil {
+		t.Fatalf("generateMcpConfigFile: %v", err)
+	}
+	defer transport.cleanup()
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want map[string]any
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	_ = json.Unmarshal([]byte(`{"mcpServers":{
+		"linear":{"type":"http","url":"https://mcp.linear.app/mcp","headersHelper":"/usr/local/bin/linear-token",
+			"oauth":{"clientId":"client-1","callbackPort":53682,
+				"authServerMetadataUrl":"https://auth.linear.app/.well-known/oauth-authorization-server","scopes":"read write"}},
+		"events":{"type":"sse","url":"https://events.example.com/sse","oauth":{"clientId":"client-2"}},
+		"plain":{"type":"http","url":"https://x.example.com/mcp"}}}`), &want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("config = %s", data)
+	}
 }

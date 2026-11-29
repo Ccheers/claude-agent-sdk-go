@@ -284,6 +284,8 @@ func TestPermissionModeConstants(t *testing.T) {
 		{PermissionModeAcceptEdits, "acceptEdits"},
 		{PermissionModePlan, "plan"},
 		{PermissionModeBypassPermissions, "bypassPermissions"},
+		{PermissionModeDontAsk, "dontAsk"},
+		{PermissionModeAuto, "auto"},
 	}
 
 	for _, test := range tests {
@@ -361,15 +363,15 @@ func TestSandboxSettingsDefaults(t *testing.T) {
 func TestSandboxSettingsTypes(t *testing.T) {
 	// Test that all sandbox types are properly defined
 	sandbox := &SandboxSettings{
-		Enabled:                   true,
-		AutoAllowBashIfSandboxed:  true,
+		Enabled:                   boolPtr(true),
+		AutoAllowBashIfSandboxed:  boolPtr(true),
 		ExcludedCommands:          []string{"docker", "git"},
-		AllowUnsandboxedCommands:  false,
-		EnableWeakerNestedSandbox: false,
+		AllowUnsandboxedCommands:  boolPtr(false),
+		EnableWeakerNestedSandbox: boolPtr(false),
 		Network: &SandboxNetworkConfig{
 			AllowUnixSockets:    []string{"/var/run/docker.sock"},
-			AllowAllUnixSockets: false,
-			AllowLocalBinding:   true,
+			AllowAllUnixSockets: boolPtr(false),
+			AllowLocalBinding:   boolPtr(true),
 		},
 		IgnoreViolations: &SandboxIgnoreViolations{
 			File:    []string{"/tmp/*"},
@@ -378,10 +380,10 @@ func TestSandboxSettingsTypes(t *testing.T) {
 	}
 
 	// Verify fields are accessible and correct
-	if !sandbox.Enabled {
+	if !*sandbox.Enabled {
 		t.Error("Expected Enabled to be true")
 	}
-	if !sandbox.AutoAllowBashIfSandboxed {
+	if !*sandbox.AutoAllowBashIfSandboxed {
 		t.Error("Expected AutoAllowBashIfSandboxed to be true")
 	}
 	if len(sandbox.ExcludedCommands) != 2 {
@@ -390,10 +392,12 @@ func TestSandboxSettingsTypes(t *testing.T) {
 	if sandbox.Network == nil {
 		t.Error("Expected Network to be set")
 	}
-	if sandbox.Network != nil && !sandbox.Network.AllowLocalBinding {
+	if sandbox.Network != nil && !*sandbox.Network.AllowLocalBinding {
 		t.Error("Expected Network.AllowLocalBinding to be true")
 	}
 	if sandbox.IgnoreViolations == nil {
 		t.Error("Expected IgnoreViolations to be set")
 	}
 }
+
+func boolPtr(b bool) *bool { return &b }

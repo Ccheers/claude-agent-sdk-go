@@ -183,6 +183,14 @@ func (t *Transport) Connect(ctx context.Context) error {
 		return err
 	}
 
+	// Merge Sandbox into Settings; a Settings value that cannot be loaded
+	// fails Connect instead of being dropped.
+	opts, err = cli.ResolveSettings(opts)
+	if err != nil {
+		t.cleanup()
+		return shared.NewConnectionError(fmt.Sprintf("failed to load settings: %v", err), err)
+	}
+
 	// Build command with all options. Streaming mode is unconditional;
 	// the prompt is written to stdin after initialize, not via --print.
 	args := cli.BuildCommand(t.cliPath, opts)

@@ -30,6 +30,9 @@ type McpSSEServerConfig = shared.McpSSEServerConfig
 // McpHTTPServerConfig represents an HTTP MCP server configuration.
 type McpHTTPServerConfig = shared.McpHTTPServerConfig
 
+// McpOAuthConfig configures the OAuth sign-in of an SSE or HTTP MCP server.
+type McpOAuthConfig = shared.McpOAuthConfig
+
 // SdkBeta represents a beta feature identifier.
 type SdkBeta = shared.SdkBeta
 
@@ -47,6 +50,15 @@ type SandboxNetworkConfig = shared.SandboxNetworkConfig
 
 // SandboxIgnoreViolations specifies patterns to ignore during sandbox violations.
 type SandboxIgnoreViolations = shared.SandboxIgnoreViolations
+
+// SandboxFilesystemConfig configures file access of sandboxed commands.
+type SandboxFilesystemConfig = shared.SandboxFilesystemConfig
+
+// SandboxTLSTerminate sets the CA certificate and key of the sandbox proxy.
+type SandboxTLSTerminate = shared.SandboxTLSTerminate
+
+// SandboxRipgrep sets the ripgrep command the sandbox runs for searches.
+type SandboxRipgrep = shared.SandboxRipgrep
 
 // SdkPluginType represents the type of SDK plugin.
 type SdkPluginType = shared.SdkPluginType
@@ -112,6 +124,8 @@ const (
 	PermissionModeAcceptEdits       = shared.PermissionModeAcceptEdits
 	PermissionModePlan              = shared.PermissionModePlan
 	PermissionModeBypassPermissions = shared.PermissionModeBypassPermissions
+	PermissionModeDontAsk           = shared.PermissionModeDontAsk
+	PermissionModeAuto              = shared.PermissionModeAuto
 	McpServerTypeStdio              = shared.McpServerTypeStdio
 	McpServerTypeSSE                = shared.McpServerTypeSSE
 	McpServerTypeHTTP               = shared.McpServerTypeHTTP
@@ -469,7 +483,10 @@ func WithBetas(betas ...SdkBeta) Option {
 	}
 }
 
-// WithSandbox sets the sandbox settings for bash command isolation.
+// WithSandbox sets the sandbox settings for bash command isolation. They
+// are merged over the sandbox object of WithSettings (inline JSON or a
+// file), key by key, and sent as one --settings value. Connect fails when
+// the WithSettings value cannot be read.
 func WithSandbox(sandbox *SandboxSettings) Option {
 	return func(o *Options) {
 		o.Sandbox = sandbox
@@ -483,7 +500,7 @@ func WithSandboxEnabled(enabled bool) Option {
 		if o.Sandbox == nil {
 			o.Sandbox = &SandboxSettings{}
 		}
-		o.Sandbox.Enabled = enabled
+		o.Sandbox.Enabled = &enabled
 	}
 }
 
@@ -494,7 +511,7 @@ func WithAutoAllowBashIfSandboxed(autoAllow bool) Option {
 		if o.Sandbox == nil {
 			o.Sandbox = &SandboxSettings{}
 		}
-		o.Sandbox.AutoAllowBashIfSandboxed = autoAllow
+		o.Sandbox.AutoAllowBashIfSandboxed = &autoAllow
 	}
 }
 

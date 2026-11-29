@@ -34,7 +34,8 @@ type Client interface {
 	SetModel(ctx context.Context, model *string) error
 	// SetPermissionMode changes the permission mode during a streaming session.
 	// Valid modes: PermissionModeDefault, PermissionModeAcceptEdits,
-	// PermissionModePlan, PermissionModeBypassPermissions.
+	// PermissionModePlan, PermissionModeBypassPermissions,
+	// PermissionModeDontAsk, PermissionModeAuto.
 	// Only works in streaming mode (after Connect()).
 	SetPermissionMode(ctx context.Context, mode PermissionMode) error
 	// RewindFiles reverts tracked files to their state at a specific user message.

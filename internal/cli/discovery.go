@@ -361,34 +361,23 @@ func addPluginsFlag(cmd []string, options *shared.Options) []string {
 	return cmd
 }
 
+// addSandboxFlags emits one --settings value with Sandbox merged into
+// Settings. Connect resolves this first with ResolveSettings, which reports a
+// Settings value it cannot load; BuildCommand cannot return an error, so a
+// direct caller gets a warning on stderr and the Settings value unchanged.
 func addSandboxFlags(cmd []string, options *shared.Options) []string {
 	if options.Sandbox == nil {
 		return cmd
 	}
-
-	// Start with existing settings if present, otherwise create empty map
-	var settingsMap map[string]interface{}
-	if options.Settings != nil {
-		if err := json.Unmarshal([]byte(*options.Settings), &settingsMap); err != nil {
-			// If existing settings are invalid JSON, start fresh
-			settingsMap = make(map[string]interface{})
-		}
-	} else {
-		settingsMap = make(map[string]interface{})
-	}
-
-	// Add sandbox to merged settings
-	settingsMap["sandbox"] = options.Sandbox
-
-	data, err := json.Marshal(settingsMap)
+	merged, err := mergeSandboxIntoSettings(options)
 	if err != nil {
-		// This should never happen with our simple types
-		// If it does, skip sandbox settings (but existing settings are also skipped in this case)
+		fmt.Fprintf(os.Stderr, "claude-agent-sdk: sandbox settings not applied: %v\n", err)
+		if options.Settings != nil {
+			cmd = append(cmd, "--settings", *options.Settings)
+		}
 		return cmd
 	}
-
-	cmd = append(cmd, "--settings", string(data))
-	return cmd
+	return append(cmd, "--settings", merged)
 }
 
 func addOutputFormatFlags(cmd []string, options *shared.Options) []string {

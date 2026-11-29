@@ -138,12 +138,12 @@ func BenchmarkNewOptions_Agents(b *testing.B) {
 // BenchmarkNewOptions_Sandbox measures sandbox configuration performance.
 func BenchmarkNewOptions_Sandbox(b *testing.B) {
 	sandbox := SandboxSettings{
-		Enabled:                  true,
-		AutoAllowBashIfSandboxed: true,
+		Enabled:                  boolPtr(true),
+		AutoAllowBashIfSandboxed: boolPtr(true),
 		ExcludedCommands:         []string{"git", "npm"},
 		Network: &SandboxNetworkConfig{
 			AllowUnixSockets:  []string{"/tmp/socket"},
-			AllowLocalBinding: true,
+			AllowLocalBinding: boolPtr(true),
 		},
 	}
 

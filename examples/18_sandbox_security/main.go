@@ -114,8 +114,8 @@ func demonstrateNetworkConfig() {
 	// Configure network access for sandbox
 	networkConfig := &claudecode.SandboxNetworkConfig{
 		AllowUnixSockets:    []string{"/var/run/docker.sock"},
-		AllowAllUnixSockets: false,
-		AllowLocalBinding:   true,
+		AllowAllUnixSockets: ptr(false),
+		AllowLocalBinding:   ptr(true),
 	}
 
 	client := claudecode.NewClient(
@@ -126,7 +126,7 @@ func demonstrateNetworkConfig() {
 	fmt.Println("Network Configuration:")
 	fmt.Printf("  - Allowed Unix sockets: %v\n", networkConfig.AllowUnixSockets)
 	fmt.Printf("  - Allow all Unix sockets: %v\n", networkConfig.AllowAllUnixSockets)
-	fmt.Printf("  - Allow local binding: %v\n", networkConfig.AllowLocalBinding)
+	fmt.Printf("  - Allow local binding: %v\n", *networkConfig.AllowLocalBinding)
 	fmt.Println()
 	fmt.Println("Effect: Sandbox can access Docker socket and bind to localhost,")
 	fmt.Println("        but other Unix socket access is restricted.")
@@ -141,21 +141,21 @@ func demonstrateFullSettings() {
 
 	// Create comprehensive sandbox settings
 	sandboxSettings := &claudecode.SandboxSettings{
-		Enabled:                  true,
-		AutoAllowBashIfSandboxed: true,
+		Enabled:                  ptr(true),
+		AutoAllowBashIfSandboxed: ptr(true),
 		ExcludedCommands:         []string{"git", "ssh"},
-		AllowUnsandboxedCommands: false,
+		AllowUnsandboxedCommands: ptr(false),
 		Network: &claudecode.SandboxNetworkConfig{
 			AllowUnixSockets:    []string{"/var/run/docker.sock"},
-			AllowAllUnixSockets: false,
-			AllowLocalBinding:   true,
+			AllowAllUnixSockets: ptr(false),
+			AllowLocalBinding:   ptr(true),
 			HTTPProxyPort:       &httpProxyPort,
 		},
 		IgnoreViolations: &claudecode.SandboxIgnoreViolations{
 			File:    []string{"/tmp/*"},
 			Network: []string{"localhost:*"},
 		},
-		EnableWeakerNestedSandbox: false,
+		EnableWeakerNestedSandbox: ptr(false),
 	}
 
 	client := claudecode.NewClient(
@@ -163,15 +163,15 @@ func demonstrateFullSettings() {
 	)
 
 	fmt.Println("Full Sandbox Settings:")
-	fmt.Printf("  Enabled: %v\n", sandboxSettings.Enabled)
-	fmt.Printf("  Auto-allow bash: %v\n", sandboxSettings.AutoAllowBashIfSandboxed)
+	fmt.Printf("  Enabled: %v\n", *sandboxSettings.Enabled)
+	fmt.Printf("  Auto-allow bash: %v\n", *sandboxSettings.AutoAllowBashIfSandboxed)
 	fmt.Printf("  Excluded commands: %v\n", sandboxSettings.ExcludedCommands)
-	fmt.Printf("  Allow unsandboxed: %v\n", sandboxSettings.AllowUnsandboxedCommands)
-	fmt.Printf("  Weaker nested sandbox: %v\n", sandboxSettings.EnableWeakerNestedSandbox)
+	fmt.Printf("  Allow unsandboxed: %v\n", *sandboxSettings.AllowUnsandboxedCommands)
+	fmt.Printf("  Weaker nested sandbox: %v\n", *sandboxSettings.EnableWeakerNestedSandbox)
 	fmt.Println()
 	fmt.Println("Network Settings:")
 	fmt.Printf("  Unix sockets: %v\n", sandboxSettings.Network.AllowUnixSockets)
-	fmt.Printf("  Local binding: %v\n", sandboxSettings.Network.AllowLocalBinding)
+	fmt.Printf("  Local binding: %v\n", *sandboxSettings.Network.AllowLocalBinding)
 	fmt.Printf("  HTTP proxy port: %d\n", *sandboxSettings.Network.HTTPProxyPort)
 	fmt.Println()
 	fmt.Println("Ignored Violations:")
@@ -180,3 +180,6 @@ func demonstrateFullSettings() {
 
 	_ = client
 }
+
+// ptr returns a pointer to v, for the optional sandbox booleans.
+func ptr[T any](v T) *T { return &v }

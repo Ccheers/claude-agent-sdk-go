@@ -2587,14 +2587,19 @@ type SandboxIgnoreViolations struct {
 ### Sandbox Example
 
 ```go
+enabled := true
 claudecode.Query(ctx, "Build and test my project",
     claudecode.WithSandbox(&claudecode.SandboxSettings{
-        Enabled:                  true,
-        AutoAllowBashIfSandboxed: true,
+        Enabled:                  &enabled, // booleans are *bool: nil leaves the CLI default
+        AutoAllowBashIfSandboxed: &enabled,
         ExcludedCommands:         []string{"docker"},
         Network: &claudecode.SandboxNetworkConfig{
-            AllowLocalBinding: true,
+            AllowedDomains:    []string{"github.com"},
+            AllowLocalBinding: &enabled,
             AllowUnixSockets:  []string{"/var/run/docker.sock"},
+        },
+        Filesystem: &claudecode.SandboxFilesystemConfig{
+            DenyRead: []string{"~/.ssh"},
         },
     }),
 )

@@ -27,6 +27,10 @@ const (
 	PermissionModePlan PermissionMode = "plan"
 	// PermissionModeBypassPermissions bypasses all permission checks.
 	PermissionModeBypassPermissions PermissionMode = "bypassPermissions"
+	// PermissionModeDontAsk never prompts: a tool call not pre-approved is denied.
+	PermissionModeDontAsk PermissionMode = "dontAsk"
+	// PermissionModeAuto lets a model classifier approve or deny each tool call.
+	PermissionModeAuto PermissionMode = "auto"
 )
 
 // SdkBeta represents a beta feature identifier.
@@ -60,18 +64,54 @@ const (
 	SettingSourceLocal SettingSource = "local"
 )
 
-// SandboxNetworkConfig configures network access within sandbox.
+// SandboxNetworkConfig configures network access within sandbox. JSON keys
+// are the CLI's sandbox settings keys. A nil pointer or slice is left out, so
+// the CLI default (or a value from WithSettings) applies.
 type SandboxNetworkConfig struct {
+	// AllowedDomains are domains sandboxed commands may reach.
+	AllowedDomains []string `json:"allowedDomains,omitempty"`
+	// DeniedDomains are always blocked, even when AllowedDomains matches.
+	DeniedDomains []string `json:"deniedDomains,omitempty"`
+	// StrictAllowlist blocks every domain AllowedDomains does not list.
+	StrictAllowlist *bool `json:"strictAllowlist,omitempty"`
+	// AllowManagedDomainsOnly, in managed settings, honors only managed AllowedDomains.
+	AllowManagedDomainsOnly *bool `json:"allowManagedDomainsOnly,omitempty"`
 	// AllowUnixSockets specifies Unix socket paths accessible in sandbox.
 	AllowUnixSockets []string `json:"allowUnixSockets,omitempty"`
 	// AllowAllUnixSockets allows all Unix sockets (less secure).
-	AllowAllUnixSockets bool `json:"allowAllUnixSockets,omitempty"`
+	AllowAllUnixSockets *bool `json:"allowAllUnixSockets,omitempty"`
 	// AllowLocalBinding allows binding to localhost ports (macOS only).
-	AllowLocalBinding bool `json:"allowLocalBinding,omitempty"`
+	AllowLocalBinding *bool `json:"allowLocalBinding,omitempty"`
+	// AllowMachLookup lists macOS Mach service names sandboxed commands may look up.
+	AllowMachLookup []string `json:"allowMachLookup,omitempty"`
 	// HTTPProxyPort is the HTTP proxy port if using custom proxy.
 	HTTPProxyPort *int `json:"httpProxyPort,omitempty"`
 	// SOCKSProxyPort is the SOCKS5 proxy port if using custom proxy.
 	SOCKSProxyPort *int `json:"socksProxyPort,omitempty"`
+	// TLSTerminate sets the CA the sandbox proxy uses to terminate TLS.
+	TLSTerminate *SandboxTLSTerminate `json:"tlsTerminate,omitempty"`
+}
+
+// SandboxTLSTerminate sets the CA certificate and key of the sandbox proxy.
+type SandboxTLSTerminate struct {
+	CACertPath string `json:"caCertPath,omitempty"`
+	CAKeyPath  string `json:"caKeyPath,omitempty"`
+}
+
+// SandboxFilesystemConfig configures file access of sandboxed commands.
+type SandboxFilesystemConfig struct {
+	// AllowWrite are extra paths sandboxed commands may write.
+	AllowWrite []string `json:"allowWrite,omitempty"`
+	// DenyWrite are paths sandboxed commands may not write.
+	DenyWrite []string `json:"denyWrite,omitempty"`
+	// DenyRead are paths sandboxed commands may not read.
+	DenyRead []string `json:"denyRead,omitempty"`
+	// AllowRead are paths readable again inside a DenyRead path.
+	AllowRead []string `json:"allowRead,omitempty"`
+	// AllowManagedReadPathsOnly, in managed settings, honors only managed AllowRead.
+	AllowManagedReadPathsOnly *bool `json:"allowManagedReadPathsOnly,omitempty"`
+	// Disabled turns filesystem restrictions off.
+	Disabled *bool `json:"disabled,omitempty"`
 }
 
 // SandboxIgnoreViolations specifies patterns to ignore during sandbox violations.
@@ -82,22 +122,49 @@ type SandboxIgnoreViolations struct {
 	Network []string `json:"network,omitempty"`
 }
 
+// SandboxRipgrep sets the ripgrep command the sandbox runs for searches.
+type SandboxRipgrep struct {
+	Command string   `json:"command"`
+	Args    []string `json:"args,omitempty"`
+}
+
 // SandboxSettings configures sandbox behavior for bash command execution.
+// JSON keys are the CLI's sandbox settings keys. Booleans are pointers so
+// that false can be sent (several default to true in the CLI); nil leaves
+// the key out. WithSandbox merges these fields over the sandbox object of
+// WithSettings, key by key.
 type SandboxSettings struct {
 	// Enabled enables bash sandboxing (macOS/Linux only).
-	Enabled bool `json:"enabled,omitempty"`
+	Enabled *bool `json:"enabled,omitempty"`
+	// FailIfUnavailable makes the CLI fail instead of running commands
+	// unsandboxed when the sandbox cannot start.
+	FailIfUnavailable *bool `json:"failIfUnavailable,omitempty"`
 	// AutoAllowBashIfSandboxed auto-approves bash when sandboxed.
-	AutoAllowBashIfSandboxed bool `json:"autoAllowBashIfSandboxed,omitempty"`
-	// ExcludedCommands are commands that always bypass sandbox automatically.
-	ExcludedCommands []string `json:"excludedCommands,omitempty"`
+	AutoAllowBashIfSandboxed *bool `json:"autoAllowBashIfSandboxed,omitempty"`
 	// AllowUnsandboxedCommands allows commands to bypass sandbox.
-	AllowUnsandboxedCommands bool `json:"allowUnsandboxedCommands,omitempty"`
+	AllowUnsandboxedCommands *bool `json:"allowUnsandboxedCommands,omitempty"`
 	// Network configures network access in sandbox.
 	Network *SandboxNetworkConfig `json:"network,omitempty"`
+	// Filesystem configures file access in sandbox.
+	Filesystem *SandboxFilesystemConfig `json:"filesystem,omitempty"`
 	// IgnoreViolations configures which violations to ignore.
 	IgnoreViolations *SandboxIgnoreViolations `json:"ignoreViolations,omitempty"`
 	// EnableWeakerNestedSandbox for unprivileged Docker (Linux only).
-	EnableWeakerNestedSandbox bool `json:"enableWeakerNestedSandbox,omitempty"`
+	EnableWeakerNestedSandbox *bool `json:"enableWeakerNestedSandbox,omitempty"`
+	// AllowNestedUserNamespaces lets sandboxed commands create user namespaces (Linux).
+	AllowNestedUserNamespaces *bool `json:"allowNestedUserNamespaces,omitempty"`
+	// EnableWeakerNetworkIsolation relaxes network isolation where the full one cannot run.
+	EnableWeakerNetworkIsolation *bool `json:"enableWeakerNetworkIsolation,omitempty"`
+	// AllowAppleEvents lets sandboxed commands send Apple Events (macOS).
+	AllowAppleEvents *bool `json:"allowAppleEvents,omitempty"`
+	// ExcludedCommands are commands that always bypass sandbox automatically.
+	ExcludedCommands []string `json:"excludedCommands,omitempty"`
+	// Ripgrep overrides the ripgrep command.
+	Ripgrep *SandboxRipgrep `json:"ripgrep,omitempty"`
+	// BwrapPath is the bubblewrap binary to use (Linux).
+	BwrapPath string `json:"bwrapPath,omitempty"`
+	// SocatPath is the socat binary to use (Linux).
+	SocatPath string `json:"socatPath,omitempty"`
 }
 
 // SdkPluginType represents the type of SDK plugin.
@@ -382,11 +449,32 @@ func (c *McpStdioServerConfig) GetType() McpServerType {
 	return McpServerTypeStdio
 }
 
+// McpOAuthConfig configures the OAuth sign-in of an SSE or HTTP MCP server.
+// JSON keys are the CLI's. Empty fields are left out, so the CLI discovers
+// them (dynamic client registration, server metadata).
+type McpOAuthConfig struct {
+	// ClientID is a pre-registered OAuth client id.
+	ClientID string `json:"clientId,omitempty"`
+	// CallbackPort fixes the port of the CLI's localhost redirect listener,
+	// for a client registered with a fixed redirect URI. 0 lets the CLI choose.
+	CallbackPort int `json:"callbackPort,omitempty"`
+	// AuthServerMetadataURL is the https URL of the authorization server
+	// metadata, for a server that does not publish it where discovery looks.
+	AuthServerMetadataURL string `json:"authServerMetadataUrl,omitempty"`
+	// Scopes is the OAuth scope to request: one string, space-separated.
+	Scopes string `json:"scopes,omitempty"`
+}
+
 // McpSSEServerConfig configures an MCP Server-Sent Events server.
 type McpSSEServerConfig struct {
 	Type    McpServerType     `json:"type"`
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers,omitempty"`
+	// HeadersHelper is a command that prints a JSON object of HTTP headers
+	// (for example a short-lived token); the CLI runs it and adds them.
+	HeadersHelper string `json:"headersHelper,omitempty"`
+	// OAuth configures the OAuth sign-in for a server that needs one.
+	OAuth *McpOAuthConfig `json:"oauth,omitempty"`
 	// AlwaysLoad, when true, opts the server out of tool-search deferral so
 	// all of its tools are always available without a ToolSearch round-trip.
 	// Requires Claude Code CLI 2.1.121 or later.
@@ -403,6 +491,11 @@ type McpHTTPServerConfig struct {
 	Type    McpServerType     `json:"type"`
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers,omitempty"`
+	// HeadersHelper is a command that prints a JSON object of HTTP headers
+	// (for example a short-lived token); the CLI runs it and adds them.
+	HeadersHelper string `json:"headersHelper,omitempty"`
+	// OAuth configures the OAuth sign-in for a server that needs one.
+	OAuth *McpOAuthConfig `json:"oauth,omitempty"`
 	// AlwaysLoad, when true, opts the server out of tool-search deferral so
 	// all of its tools are always available without a ToolSearch round-trip.
 	// Requires Claude Code CLI 2.1.121 or later.
