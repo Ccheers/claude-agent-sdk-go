@@ -369,3 +369,29 @@ func assertTaskStringPtr(t *testing.T, field string, got *string, want string) {
 		t.Errorf("%s = %v, want %q", field, got, want)
 	}
 }
+
+func TestElicitationCompleteMessage(t *testing.T) {
+	line := `{"type":"system","subtype":"elicitation_complete","mcp_server_name":"linear",` +
+		`"elicitation_id":"el-42","uuid":"u9","session_id":"s1"}`
+	sys := parseOneLine[*shared.SystemMessage](t, line)
+	m, ok := sys.AsElicitationComplete()
+	if !ok {
+		t.Fatal("AsElicitationComplete() ok = false, want true")
+	}
+	if m.ServerName != "linear" || m.ElicitationID != "el-42" || m.UUID != "u9" || m.SessionID != "s1" {
+		t.Errorf("message = %#v", m)
+	}
+	if m.Subtype != shared.SystemSubtypeElicitationComplete {
+		t.Errorf("embedded subtype = %q", m.Subtype)
+	}
+
+	missing := parseOneLine[*shared.SystemMessage](t,
+		`{"type":"system","subtype":"elicitation_complete","mcp_server_name":"linear"}`)
+	if _, ok := missing.AsElicitationComplete(); ok {
+		t.Error("AsElicitationComplete() ok = true for a message without elicitation_id")
+	}
+	other := parseOneLine[*shared.SystemMessage](t, `{"type":"system","subtype":"init"}`)
+	if _, ok := other.AsElicitationComplete(); ok {
+		t.Error("AsElicitationComplete() ok = true for another subtype")
+	}
+}

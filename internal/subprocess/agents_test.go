@@ -1,6 +1,7 @@
 package subprocess
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -240,3 +241,17 @@ func assertAgentJSON(t *testing.T, entry any, want string) {
 }
 
 func boolPtr(b bool) *bool { return &b }
+
+// TestBuildProtocolOptionsElicitation adds the elicitation callback only when set.
+func TestBuildProtocolOptionsElicitation(t *testing.T) {
+	callback := func(context.Context, shared.ElicitationRequest) (shared.ElicitationResult, error) {
+		return shared.ElicitationResult{Action: shared.ElicitationActionCancel}, nil
+	}
+	if n := len(New("/usr/bin/claude", &shared.Options{}, "sdk-go").buildProtocolOptions()); n != 0 {
+		t.Errorf("without callback: %d opts, want 0", n)
+	}
+	opts := New("/usr/bin/claude", &shared.Options{OnElicitation: callback}, "sdk-go").buildProtocolOptions()
+	if len(opts) != 1 {
+		t.Errorf("with callback: %d opts, want 1", len(opts))
+	}
+}

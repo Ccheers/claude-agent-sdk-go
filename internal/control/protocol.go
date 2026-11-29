@@ -63,6 +63,9 @@ type Protocol struct {
 	// Permission callback
 	canUseToolCallback CanUseToolCallback
 
+	// elicitationCallback answers MCP elicitations; nil declines them.
+	elicitationCallback ElicitationCallback
+
 	// Hook callbacks
 	hooks            map[HookEvent][]HookMatcher
 	hookCallbacks    map[string]HookCallback
@@ -440,6 +443,8 @@ func (p *Protocol) handleIncomingControlRequest(ctx context.Context, msg map[str
 		return p.handleHookCallbackRequest(ctx, requestID, request)
 	case SubtypeMcpMessage:
 		return p.handleMcpMessageRequest(ctx, requestID, request)
+	case SubtypeElicitation:
+		return p.handleElicitationRequest(ctx, requestID, request)
 	default:
 		// Python raises here, which sends an error response to the CLI.
 		return fmt.Errorf("unsupported control request subtype: %s", subtype)

@@ -750,6 +750,55 @@ func WithCanUseTool(callback CanUseToolCallback) Option {
 	}
 }
 
+// ElicitationRequest is an MCP server's request for user input.
+type ElicitationRequest = shared.ElicitationRequest
+
+// ElicitationResult is the answer to an ElicitationRequest.
+type ElicitationResult = shared.ElicitationResult
+
+// ElicitationCallback answers an MCP elicitation (see WithOnElicitation).
+type ElicitationCallback = shared.ElicitationCallback
+
+// ElicitationMode is how an MCP server asks for input: form or url.
+type ElicitationMode = shared.ElicitationMode
+
+// ElicitationAction is the answer to an elicitation: accept, decline or cancel.
+type ElicitationAction = shared.ElicitationAction
+
+// Elicitation mode and action constants.
+const (
+	ElicitationModeForm      = shared.ElicitationModeForm
+	ElicitationModeURL       = shared.ElicitationModeURL
+	ElicitationActionAccept  = shared.ElicitationActionAccept
+	ElicitationActionDecline = shared.ElicitationActionDecline
+	ElicitationActionCancel  = shared.ElicitationActionCancel
+)
+
+// WithOnElicitation sets the callback that answers MCP elicitations: an MCP
+// server asking the user for form values, or to open a URL (for example to
+// sign in). The CLI calls it only when no Elicitation hook answered first.
+// Without it every elicitation is declined. A url-mode elicitation is
+// confirmed later by an elicitation_complete system message
+// (SystemMessage.AsElicitationComplete).
+//
+// Example:
+//
+//	claudecode.WithOnElicitation(func(ctx context.Context, req claudecode.ElicitationRequest) (claudecode.ElicitationResult, error) {
+//	    if req.Mode == claudecode.ElicitationModeURL {
+//	        openBrowser(*req.URL)
+//	        return claudecode.ElicitationResult{Action: claudecode.ElicitationActionAccept}, nil
+//	    }
+//	    return claudecode.ElicitationResult{
+//	        Action:  claudecode.ElicitationActionAccept,
+//	        Content: map[string]any{"name": "Test"},
+//	    }, nil
+//	})
+func WithOnElicitation(callback ElicitationCallback) Option {
+	return func(o *Options) {
+		o.OnElicitation = callback
+	}
+}
+
 // HookEvent represents lifecycle events that can trigger hooks.
 type HookEvent = control.HookEvent
 

@@ -105,6 +105,10 @@ type TaskNotificationStatus = shared.TaskNotificationStatus
 // TaskUpdatedStatus is the status reported inside a TaskUpdatedMessage patch.
 type TaskUpdatedStatus = shared.TaskUpdatedStatus
 
+// ElicitationCompleteMessage is the typed form of an elicitation_complete
+// system message, returned by SystemMessage.AsElicitationComplete.
+type ElicitationCompleteMessage = shared.ElicitationCompleteMessage
+
 // IsTerminalTaskStatus reports whether a TaskNotificationMessage or
 // TaskUpdatedMessage status means the task has finished.
 var IsTerminalTaskStatus = shared.IsTerminalTaskStatus
@@ -160,6 +164,8 @@ const (
 	SystemSubtypeTaskProgress     = shared.SystemSubtypeTaskProgress
 	SystemSubtypeTaskNotification = shared.SystemSubtypeTaskNotification
 	SystemSubtypeTaskUpdated      = shared.SystemSubtypeTaskUpdated
+
+	SystemSubtypeElicitationComplete = shared.SystemSubtypeElicitationComplete
 
 	TaskNotificationStatusCompleted = shared.TaskNotificationStatusCompleted
 	TaskNotificationStatusFailed    = shared.TaskNotificationStatusFailed
@@ -391,6 +397,7 @@ const (
 	SubtypeGetMcpStatus      = control.SubtypeGetMcpStatus
 	SubtypeRewindFiles       = control.SubtypeRewindFiles
 	SubtypeStopTask          = control.SubtypeStopTask
+	SubtypeElicitation       = control.SubtypeElicitation
 
 	// Control response subtypes
 	ResponseSubtypeSuccess = control.ResponseSubtypeSuccess

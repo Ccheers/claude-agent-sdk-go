@@ -164,6 +164,9 @@ func (t *Transport) buildProtocolOptions() []control.ProtocolOption {
 	if t.options.CanUseTool != nil {
 		opts = append(opts, control.WithCanUseToolCallback(t.canUseToolAdapter()))
 	}
+	if t.options.OnElicitation != nil {
+		opts = append(opts, control.WithElicitationCallback(t.options.OnElicitation))
+	}
 	if hooksOpt := t.hooksProtocolOption(); hooksOpt != nil {
 		opts = append(opts, hooksOpt)
 	}

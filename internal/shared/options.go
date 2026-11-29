@@ -331,6 +331,11 @@ type Options struct {
 		permCtx any, // Actually control.ToolPermissionContext
 	) (any, error) `json:"-"` // Not serialized
 
+	// OnElicitation answers MCP elicitation requests (an MCP server asking
+	// the user for input). If nil, every elicitation is declined.
+	// Use the claudecode package's WithOnElicitation option.
+	OnElicitation ElicitationCallback `json:"-"` // Not serialized
+
 	// Hooks contains lifecycle event hook registrations.
 	// The actual type is map[control.HookEvent][]control.HookMatcher.
 	// Stored as any to avoid import cycles with internal/control package.
