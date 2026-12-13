@@ -349,6 +349,27 @@ func WithMcpServers(servers map[string]McpServerConfig) Option {
 	}
 }
 
+// WithMcpConfigPath sets where the SDK writes the MCP config file it passes
+// to the CLI as --mcp-config. The file holds the servers of WithMcpServers,
+// including the headers of remote servers, which often carry a token. Without
+// this option it is a temporary file in the system temp directory.
+//
+// The directory must exist. A file already at the path is replaced. The file
+// is readable by the owner alone (0600), a relative path is resolved against
+// this process's working directory, and the SDK removes the file on
+// Disconnect or when Connect fails. Nothing is written when no MCP server is
+// configured.
+//
+// Example:
+//
+//	claudecode.WithMcpServers(servers),
+//	claudecode.WithMcpConfigPath(filepath.Join(threadDir, "mcp.json")),
+func WithMcpConfigPath(path string) Option {
+	return func(o *Options) {
+		o.McpConfigPath = &path
+	}
+}
+
 // WithSdkMcpServer adds an in-process SDK MCP server by name.
 // This is a convenience method for adding SDK MCP servers created with CreateSDKMcpServer.
 // Multiple calls accumulate servers.

@@ -56,7 +56,7 @@ type Transport struct {
 	childPipeEnds []*os.File
 
 	// Temporary files (cleaned up on Close)
-	mcpConfigFile *os.File // Temporary MCP config file
+	mcpConfigFile *os.File // MCP config file the transport wrote
 
 	// Message parsing
 	parser *parser.Parser
@@ -203,6 +203,7 @@ func (t *Transport) Connect(ctx context.Context) error {
 	// Set working directory if specified
 	if t.options != nil && t.options.Cwd != nil {
 		if err := cli.ValidateWorkingDirectory(*t.options.Cwd); err != nil {
+			t.cleanup()
 			return err
 		}
 		t.cmd.Dir = *t.options.Cwd
@@ -218,6 +219,7 @@ func (t *Transport) Connect(ctx context.Context) error {
 
 	// Set up I/O pipes
 	if err := t.setupIoPipes(); err != nil {
+		t.cleanup()
 		return err
 	}
 

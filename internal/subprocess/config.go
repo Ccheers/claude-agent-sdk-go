@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -13,7 +14,8 @@ import (
 	"github.com/severity1/claude-agent-sdk-go/internal/shared"
 )
 
-// generateMcpConfigFile creates a temporary MCP config file from options.McpServers.
+// generateMcpConfigFile writes the MCP config file from options.McpServers, at
+// options.McpConfigPath or as a temporary file.
 // Returns the file path. The file is stored in t.mcpConfigFile for cleanup.
 func (t *Transport) generateMcpConfigFile() (string, error) {
 	// Build servers map, stripping Instance field from SDK servers for CLI serialization
@@ -49,10 +51,10 @@ func (t *Transport) generateMcpConfigFile() (string, error) {
 		return "", fmt.Errorf("failed to marshal MCP config: %w", err)
 	}
 
-	// Create temporary file
-	tmpFile, err := os.CreateTemp("", "claude_mcp_config_*.json")
+	// Create the file: at the caller's path, or in the system temp directory
+	tmpFile, err := t.createMcpConfigFile()
 	if err != nil {
-		return "", fmt.Errorf("failed to create temp file: %w", err)
+		return "", fmt.Errorf("failed to create MCP config file: %w", err)
 	}
 
 	// Write config data
@@ -73,6 +75,26 @@ func (t *Transport) generateMcpConfigFile() (string, error) {
 	t.mcpConfigFile = tmpFile
 
 	return tmpFile.Name(), nil
+}
+
+// createMcpConfigFile opens the file generateMcpConfigFile writes: the path
+// of Options.McpConfigPath, or a new temporary file. Both are created with
+// mode 0600, since the config can hold tokens in server headers.
+func (t *Transport) createMcpConfigFile() (*os.File, error) {
+	if t.options.McpConfigPath == nil || *t.options.McpConfigPath == "" {
+		return os.CreateTemp("", "claude_mcp_config_*.json")
+	}
+	// The CLI runs in Options.Cwd, so it needs an absolute path.
+	path, err := filepath.Abs(*t.options.McpConfigPath)
+	if err != nil {
+		return nil, err
+	}
+	// Remove and create exclusively: opening an existing file would keep its
+	// mode and would write through a symlink.
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: the caller chooses the path
 }
 
 // GetValidator returns the stream validator for diagnostic purposes.

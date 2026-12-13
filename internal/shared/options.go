@@ -366,6 +366,12 @@ type Options struct {
 	// MCP Integration
 	McpServers map[string]McpServerConfig `json:"mcp_servers,omitempty"`
 
+	// McpConfigPath is where the SDK writes the MCP config file it passes to
+	// the CLI as --mcp-config. Nil or empty writes a temporary file in the
+	// system temp directory. The file is only written when McpServers is set,
+	// is readable by the owner alone, and is removed when the transport closes.
+	McpConfigPath *string `json:"mcp_config_path,omitempty"`
+
 	// Sandbox Configuration
 	Sandbox *SandboxSettings `json:"sandbox,omitempty"`
 
