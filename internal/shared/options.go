@@ -335,6 +335,16 @@ type Options struct {
 	ForkSession          bool            `json:"fork_session,omitempty"`
 	SettingSources       []SettingSource `json:"setting_sources,omitempty"`
 
+	// SessionID is the ID the CLI gives the session (--session-id). It must
+	// be a UUID. Nil or empty lets the CLI choose one. With Resume and
+	// ForkSession it names the forked copy.
+	SessionID *string `json:"session_id,omitempty"`
+
+	// Autocompact sets the context size at which the CLI compacts the
+	// conversation by itself (--autocompact): "auto", or a token count such
+	// as "600000". Nil or empty keeps the CLI default.
+	Autocompact *string `json:"autocompact,omitempty"`
+
 	// Skills controls which filesystem-discovered Skills are exposed to the model.
 	// Accepts the string "all" (SkillsAll) to enable every discovered Skill, a
 	// []string of Skill names to enable only those, or an empty []string{} to
@@ -371,6 +381,11 @@ type Options struct {
 	// system temp directory. The file is only written when McpServers is set,
 	// is readable by the owner alone, and is removed when the transport closes.
 	McpConfigPath *string `json:"mcp_config_path,omitempty"`
+
+	// StrictMcpConfig makes the CLI use only the MCP servers of McpServers
+	// (--strict-mcp-config) and ignore every other MCP configuration, such
+	// as the user's and the project's.
+	StrictMcpConfig bool `json:"strict_mcp_config,omitempty"`
 
 	// Sandbox Configuration
 	Sandbox *SandboxSettings `json:"sandbox,omitempty"`

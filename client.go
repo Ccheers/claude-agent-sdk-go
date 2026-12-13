@@ -341,6 +341,8 @@ func validateWindowsArgs(goos string, options *Options) error {
 		{"resume", options.Resume},
 		{"resume_session_at", options.ResumeSessionAt},
 		{"resume_drops_turn", options.ResumeDropsTurn},
+		{"session_id", options.SessionID},
+		{"autocompact", options.Autocompact},
 	}
 	for _, v := range values {
 		if v.value == nil {

@@ -4083,6 +4083,9 @@ func TestValidateWindowsArgs(t *testing.T) {
 		{"resume_windows", windowsOS, &Options{Resume: &bad}, "resume"},
 		{"resume_session_at_windows", windowsOS, &Options{ResumeSessionAt: &bad}, "resume_session_at"},
 		{"resume_drops_turn_windows", windowsOS, &Options{ResumeDropsTurn: &bad}, "resume_drops_turn"},
+		{"session_id_windows", windowsOS, &Options{SessionID: &bad}, "session_id"},
+		{"autocompact_windows", windowsOS, &Options{Autocompact: &bad}, "autocompact"},
+		{"session_id_linux", "linux", &Options{SessionID: &bad}, ""},
 		{"resume_session_at_linux", "linux", &Options{ResumeSessionAt: &bad}, ""},
 		{"unset_windows", windowsOS, &Options{}, ""},
 	}

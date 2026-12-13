@@ -328,6 +328,47 @@ func WithResumeDropsTurn(messageUUID string) Option {
 	}
 }
 
+// WithSessionID sets the ID the CLI gives the session (--session-id) instead
+// of letting it choose one. The ID must be a UUID; the CLI exits on any other
+// value, so Connect fails. An empty ID is the same as not setting one. Use it
+// when the caller needs to know the session ID before the first message.
+//
+// With WithResume and WithForkSession it names the forked copy:
+//
+//	claudecode.WithResume(sourceID),
+//	claudecode.WithForkSession(true),
+//	claudecode.WithSessionID(newID),
+//
+// Do not also pass session-id through WithExtraArgs.
+func WithSessionID(sessionID string) Option {
+	return func(o *Options) {
+		o.SessionID = &sessionID
+	}
+}
+
+// AutocompactAuto is the WithAutocompact value that lets the CLI choose the
+// context size at which it compacts.
+const AutocompactAuto = "auto"
+
+// WithAutocompact sets the context size at which the CLI compacts the
+// conversation by itself (--autocompact): AutocompactAuto, or a token count
+// as a string, which the CLI accepts from 100k to 1M ("600000" or "600k");
+// the CLI exits on any other value, so Connect fails. An empty value is the
+// same as not setting one. A large window is usually paired with a model
+// that has a large context window, such as one named with the "[1m]" suffix.
+//
+// Example:
+//
+//	claudecode.WithModel("sonnet[1m]"),
+//	claudecode.WithAutocompact(strconv.Itoa(600000)),
+//
+// Do not also pass autocompact through WithExtraArgs.
+func WithAutocompact(window string) Option {
+	return func(o *Options) {
+		o.Autocompact = &window
+	}
+}
+
 // WithCwd sets the working directory.
 func WithCwd(cwd string) Option {
 	return func(o *Options) {
@@ -346,6 +387,18 @@ func WithAddDirs(dirs ...string) Option {
 func WithMcpServers(servers map[string]McpServerConfig) Option {
 	return func(o *Options) {
 		o.McpServers = servers
+	}
+}
+
+// WithStrictMcpConfig makes the CLI use only the MCP servers of
+// WithMcpServers (--strict-mcp-config). Every other MCP configuration, such
+// as the user's and the project's, is ignored. Without it those servers load
+// next to the ones of WithMcpServers.
+//
+// Do not also pass strict-mcp-config through WithExtraArgs.
+func WithStrictMcpConfig(strict bool) Option {
+	return func(o *Options) {
+		o.StrictMcpConfig = strict
 	}
 }
 

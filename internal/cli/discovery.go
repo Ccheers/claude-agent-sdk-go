@@ -257,6 +257,9 @@ func addModelAndPromptFlags(cmd []string, options *shared.Options) []string {
 	if options.MaxBudgetUSD != nil {
 		cmd = append(cmd, "--max-budget-usd", fmt.Sprintf("%.2f", *options.MaxBudgetUSD))
 	}
+	if options.Autocompact != nil && *options.Autocompact != "" {
+		cmd = append(cmd, "--autocompact="+*options.Autocompact)
+	}
 	cmd = addThinkingFlags(cmd, options)
 	// NOTE: User and MaxBufferSize are internal SDK options without CLI flag mappings
 	return cmd
@@ -331,6 +334,10 @@ func addSessionFlags(cmd []string, options *shared.Options) []string {
 	if options.IncludePartialMessages {
 		cmd = append(cmd, "--include-partial-messages")
 	}
+	// An empty ID is not sent: the CLI would take it as no ID and choose one.
+	if options.SessionID != nil && *options.SessionID != "" {
+		cmd = append(cmd, "--session-id="+*options.SessionID)
+	}
 	return cmd
 }
 
@@ -342,11 +349,13 @@ func addFileSystemFlags(cmd []string, options *shared.Options) []string {
 	return cmd
 }
 
-func addMCPFlags(cmd []string, _ *shared.Options) []string {
+func addMCPFlags(cmd []string, options *shared.Options) []string {
 	// Note: MCP server configuration is handled by the Transport layer.
 	// When options.McpServers is set, Transport generates a temporary config file
 	// and adds it to ExtraArgs as "--mcp-config", which is then added by addExtraFlags().
-	// This function is kept for potential future direct MCP flag support.
+	if options.StrictMcpConfig {
+		cmd = append(cmd, "--strict-mcp-config")
+	}
 	return cmd
 }
 
