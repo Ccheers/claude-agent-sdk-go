@@ -3218,6 +3218,53 @@ func TestGetServerInfo(t *testing.T) {
 	}
 }
 
+// TestGetInitializeResponse verifies the typed form of the initialize
+// response: models, account and commands, with the whole response in Raw.
+func TestGetInitializeResponse(t *testing.T) {
+	ctx, cancel := setupClientTestContext(t, 5*time.Second)
+	defer cancel()
+
+	client := setupClientForTest(t, newServerInfoTransport())
+	defer disconnectClientSafely(t, client)
+
+	_, err := client.GetInitializeResponse(ctx)
+	assertClientError(t, err, true, "not connected")
+
+	connectClientSafely(ctx, t, client)
+	resp, err := client.GetInitializeResponse(ctx)
+	assertNoError(t, err)
+	if resp == nil {
+		t.Fatal("GetInitializeResponse() = nil, want the initialize response")
+	}
+	if len(resp.Models) != 1 || resp.Models[0].Value != "opus[1m]" || !resp.Models[0].SupportsEffort ||
+		!reflect.DeepEqual(resp.Models[0].SupportedEffortLevels, []EffortLevel{EffortLow, EffortHigh}) {
+		t.Errorf("Models = %+v", resp.Models)
+	}
+	if len(resp.Commands) != 1 || resp.Commands[0].Name != "compact" {
+		t.Errorf("Commands = %+v", resp.Commands)
+	}
+	if resp.Account != nil {
+		t.Errorf("Account = %+v, want nil: the response has no account", resp.Account)
+	}
+	if !reflect.DeepEqual(resp.Raw, testInitializeResponse()) {
+		t.Errorf("Raw = %v, want the whole response", resp.Raw)
+	}
+
+	// A transport that does not keep the response has none.
+	plain := setupClientForTest(t, newClientMockTransport())
+	defer disconnectClientSafely(t, plain)
+	connectClientSafely(ctx, t, plain)
+	resp, err = plain.GetInitializeResponse(ctx)
+	assertNoError(t, err)
+	if resp != nil {
+		t.Errorf("GetInitializeResponse() = %+v, want nil for a transport without the response", resp)
+	}
+
+	disconnectClientSafely(t, client)
+	_, err = client.GetInitializeResponse(ctx)
+	assertClientError(t, err, true, "not connected")
+}
+
 // TestGetServerInfoConcurrent tests thread-safety of GetServerInfo
 func TestGetServerInfoConcurrent(t *testing.T) {
 	ctx, cancel := setupClientTestContext(t, 15*time.Second)

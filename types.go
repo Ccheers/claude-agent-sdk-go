@@ -119,6 +119,35 @@ type TaskUpdatedStatus = shared.TaskUpdatedStatus
 // system message, returned by SystemMessage.AsElicitationComplete.
 type ElicitationCompleteMessage = shared.ElicitationCompleteMessage
 
+// CompactBoundaryMessage is the typed form of a compact_boundary system
+// message, returned by SystemMessage.AsCompactBoundary.
+type CompactBoundaryMessage = shared.CompactBoundaryMessage
+
+// CompactTrigger says what started the compaction of a CompactBoundaryMessage.
+type CompactTrigger = shared.CompactTrigger
+
+// StatusMessage is the typed form of a status system message, returned by
+// SystemMessage.AsStatus.
+type StatusMessage = shared.StatusMessage
+
+// SessionStatus is what a StatusMessage says the session is busy with.
+type SessionStatus = shared.SessionStatus
+
+// CompactResult is how a compaction ended, reported by a StatusMessage.
+type CompactResult = shared.CompactResult
+
+// BackgroundTasksChangedMessage is the typed form of a
+// background_tasks_changed system message, returned by
+// SystemMessage.AsBackgroundTasksChanged.
+type BackgroundTasksChangedMessage = shared.BackgroundTasksChangedMessage
+
+// BackgroundTask is one live background task of a BackgroundTasksChangedMessage.
+type BackgroundTask = shared.BackgroundTask
+
+// APIRetryMessage is the typed form of an api_retry system message, returned
+// by SystemMessage.AsAPIRetry.
+type APIRetryMessage = shared.APIRetryMessage
+
 // IsTerminalTaskStatus reports whether a TaskNotificationMessage or
 // TaskUpdatedMessage status means the task has finished.
 var IsTerminalTaskStatus = shared.IsTerminalTaskStatus
@@ -187,6 +216,21 @@ const (
 	SystemSubtypeTaskUpdated      = shared.SystemSubtypeTaskUpdated
 
 	SystemSubtypeElicitationComplete = shared.SystemSubtypeElicitationComplete
+
+	SystemSubtypeCompactBoundary        = shared.SystemSubtypeCompactBoundary
+	SystemSubtypeStatus                 = shared.SystemSubtypeStatus
+	SystemSubtypeBackgroundTasksChanged = shared.SystemSubtypeBackgroundTasksChanged
+	SystemSubtypeAPIRetry               = shared.SystemSubtypeAPIRetry
+
+	CompactTriggerManual = shared.CompactTriggerManual
+	CompactTriggerAuto   = shared.CompactTriggerAuto
+
+	SessionStatusNone       = shared.SessionStatusNone
+	SessionStatusCompacting = shared.SessionStatusCompacting
+	SessionStatusRequesting = shared.SessionStatusRequesting
+
+	CompactResultSuccess = shared.CompactResultSuccess
+	CompactResultFailed  = shared.CompactResultFailed
 
 	TaskNotificationStatusCompleted = shared.TaskNotificationStatusCompleted
 	TaskNotificationStatusFailed    = shared.TaskNotificationStatusFailed
@@ -296,8 +340,8 @@ const (
 // Client methods return an error.
 //
 // A Transport can also keep the CLI's initialize response by implementing
-// InitializationResult() map[string]interface{}; Client.GetServerInfo returns
-// it. The subprocess transport does.
+// InitializationResult() map[string]interface{}; Client.GetServerInfo and
+// Client.GetInitializeResponse return it. The subprocess transport does.
 type Transport interface {
 	// Connect starts the CLI. ctx bounds only the connect step; the CLI
 	// runs until Close.
@@ -352,8 +396,34 @@ type ControlResponse = control.Response
 // InitializeRequest for control protocol handshake.
 type InitializeRequest = control.InitializeRequest
 
-// InitializeResponse from CLI with supported capabilities.
+// InitializeResponse from CLI with supported capabilities: its commands,
+// models and account, and the whole response in Raw. Client.GetInitializeResponse
+// returns it.
 type InitializeResponse = control.InitializeResponse
+
+// SlashCommand is one slash command or skill of an InitializeResponse.
+type SlashCommand = control.SlashCommand
+
+// ModelInfo is one selectable model of an InitializeResponse.
+type ModelInfo = control.ModelInfo
+
+// AccountInfo says how the CLI is signed in, in an InitializeResponse.
+type AccountInfo = control.AccountInfo
+
+// APIProvider is the API backend of an AccountInfo.
+type APIProvider = control.APIProvider
+
+// APIProvider values.
+const (
+	APIProviderFirstParty           = control.APIProviderFirstParty
+	APIProviderBedrock              = control.APIProviderBedrock
+	APIProviderVertex               = control.APIProviderVertex
+	APIProviderFoundry              = control.APIProviderFoundry
+	APIProviderAnthropicAws         = control.APIProviderAnthropicAws
+	APIProviderAnthropicGoogleCloud = control.APIProviderAnthropicGoogleCloud
+	APIProviderMantle               = control.APIProviderMantle
+	APIProviderGateway              = control.APIProviderGateway
+)
 
 // InterruptRequest to interrupt current operation via control protocol.
 type InterruptRequest = control.InterruptRequest

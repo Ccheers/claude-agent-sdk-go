@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/severity1/claude-agent-sdk-go/internal/shared"
 )
 
 const testModelSonnet = "claude-sonnet-4-5"
@@ -651,6 +653,133 @@ func TestInitializationResultKeepsFullResponse(t *testing.T) {
 	delete(got, "account")
 	if again := protocol.InitializationResult(); !reflect.DeepEqual(again, response) {
 		t.Fatalf("InitializationResult() after a caller modified a result = %v, want %v", again, response)
+	}
+}
+
+// initializeResponseFixture is an initialize response as CLI 2.1.259 writes
+// it, cut down to two models and two commands.
+const initializeResponseFixture = `{
+	"commands": [
+		{"name": "compact", "description": "Compact the conversation", "argumentHint": "<optional custom summarization instructions>"},
+		{"name": "usage", "description": "Show usage", "argumentHint": "", "aliases": ["cost", "stats"]}
+	],
+	"agents": [{"name": "Explore", "description": "Read-only search agent"}],
+	"output_style": "default",
+	"available_output_styles": ["default", "Explanatory"],
+	"models": [
+		{"value": "default", "resolvedModel": "claude-opus-5[1m]", "displayName": "Default (recommended)",
+		 "description": "Use the default model", "supportsEffort": true,
+		 "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"],
+		 "supportsAdaptiveThinking": true, "supportsFastMode": true, "supportsAutoMode": true},
+		{"value": "haiku", "displayName": "Haiku", "description": "Fastest"}
+	],
+	"account": {"email": "dev@example.com", "organization": "Example", "subscriptionType": "max",
+		"tokenSource": "claude.ai", "apiKeySource": "none", "apiProvider": "firstParty"},
+	"pid": 2496,
+	"session_state": "idle"
+}`
+
+// TestParseInitializeResponse pins the typed fields of the initialize
+// response and that the whole response stays reachable through Raw.
+func TestParseInitializeResponse(t *testing.T) {
+	var result map[string]any
+	if err := json.Unmarshal([]byte(initializeResponseFixture), &result); err != nil {
+		t.Fatal(err)
+	}
+
+	resp := ParseInitializeResponse(result)
+
+	wantCommands := []SlashCommand{
+		{Name: "compact", Description: "Compact the conversation", ArgumentHint: "<optional custom summarization instructions>"},
+		{Name: "usage", Description: "Show usage", Aliases: []string{"cost", "stats"}},
+	}
+	if !reflect.DeepEqual(resp.Commands, wantCommands) {
+		t.Errorf("Commands = %+v, want %+v", resp.Commands, wantCommands)
+	}
+	wantModels := []ModelInfo{
+		{
+			Value: "default", ResolvedModel: "claude-opus-5[1m]", DisplayName: "Default (recommended)",
+			Description: "Use the default model", SupportsEffort: true,
+			SupportedEffortLevels: []shared.EffortLevel{
+				shared.EffortLow, shared.EffortMedium, shared.EffortHigh,
+				shared.EffortXHigh, shared.EffortMax,
+			},
+			SupportsAdaptiveThinking: true, SupportsFastMode: true, SupportsAutoMode: true,
+		},
+		{Value: "haiku", DisplayName: "Haiku", Description: "Fastest"},
+	}
+	if !reflect.DeepEqual(resp.Models, wantModels) {
+		t.Errorf("Models = %+v, want %+v", resp.Models, wantModels)
+	}
+	wantAccount := &AccountInfo{
+		Email: "dev@example.com", Organization: "Example", SubscriptionType: "max",
+		TokenSource: "claude.ai", APIKeySource: "none", APIProvider: APIProviderFirstParty,
+	}
+	if !reflect.DeepEqual(resp.Account, wantAccount) {
+		t.Errorf("Account = %+v, want %+v", resp.Account, wantAccount)
+	}
+	if !reflect.DeepEqual(resp.Raw, result) {
+		t.Errorf("Raw = %v, want the whole response", resp.Raw)
+	}
+	if pid, _ := resp.Raw["pid"].(float64); pid != 2496 {
+		t.Errorf("Raw[pid] = %v, want 2496", resp.Raw["pid"])
+	}
+}
+
+// TestParseInitializeResponseLenient pins that a field of an unexpected shape
+// is left empty instead of failing the handshake.
+func TestParseInitializeResponseLenient(t *testing.T) {
+	if resp := ParseInitializeResponse(nil); resp == nil || resp.Models != nil || resp.Account != nil || resp.Raw != nil {
+		t.Errorf("ParseInitializeResponse(nil) = %+v, want an empty response", resp)
+	}
+
+	resp := ParseInitializeResponse(map[string]any{
+		"supported_commands": []any{"interrupt", 7, "initialize"},
+		"models":             "none",
+		"commands":           []any{map[string]any{"name": "compact"}},
+		"account":            map[string]any{"tokenSource": "ANTHROPIC_AUTH_TOKEN", "apiProvider": "firstParty"},
+	})
+	if want := []string{"interrupt", "initialize"}; !reflect.DeepEqual(resp.SupportedCommands, want) {
+		t.Errorf("SupportedCommands = %v, want %v", resp.SupportedCommands, want)
+	}
+	if resp.Models != nil {
+		t.Errorf("Models = %+v, want nil for a non-list value", resp.Models)
+	}
+	if len(resp.Commands) != 1 || resp.Commands[0].Name != "compact" {
+		t.Errorf("Commands = %+v, want the one command", resp.Commands)
+	}
+	if resp.Account == nil || resp.Account.TokenSource != "ANTHROPIC_AUTH_TOKEN" || resp.Account.Email != "" {
+		t.Errorf("Account = %+v", resp.Account)
+	}
+}
+
+// TestInitializeReturnsStructuredResponse pins that the handshake itself
+// returns the typed response.
+func TestInitializeReturnsStructuredResponse(t *testing.T) {
+	ctx, cancel := setupControlTestContext(t, 5*time.Second)
+	defer cancel()
+
+	transport := newControlMockTransport()
+	protocol := NewProtocol(transport)
+	assertControlNoError(t, protocol.Start(ctx))
+	defer func() { _ = protocol.Close() }()
+
+	var result map[string]any
+	if err := json.Unmarshal([]byte(initializeResponseFixture), &result); err != nil {
+		t.Fatal(err)
+	}
+	go respondToFirstRequest(transport, result)
+
+	resp, err := protocol.Initialize(ctx)
+	assertControlNoError(t, err)
+	if len(resp.Models) != 2 || resp.Models[0].Value != "default" {
+		t.Errorf("Models = %+v, want the two models", resp.Models)
+	}
+	if resp.Account == nil || resp.Account.APIProvider != APIProviderFirstParty {
+		t.Errorf("Account = %+v", resp.Account)
+	}
+	if len(resp.Commands) != 2 {
+		t.Errorf("Commands = %+v, want two commands", resp.Commands)
 	}
 }
 

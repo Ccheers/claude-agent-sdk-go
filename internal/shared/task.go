@@ -70,6 +70,13 @@ type TaskStartedMessage struct {
 	SessionID   string
 	ToolUseID   *string
 	TaskType    *string
+	// SubagentType is the agent type of a subagent task (subagent_type).
+	SubagentType *string
+	// IsBackgrounded says whether the task started in the background (true)
+	// or in the foreground, with the tool call that started it waiting for
+	// it (false). Nil when the CLI did not say. A later move to the
+	// background arrives as TaskUpdatedMessage.IsBackgrounded.
+	IsBackgrounded *bool
 }
 
 // TaskProgressMessage is the typed form of a task_progress system message.
@@ -120,6 +127,11 @@ type TaskUpdatedMessage struct {
 	Status    *TaskUpdatedStatus
 	SessionID *string
 	UUID      *string
+	// Error is Patch["error"]: why the task failed.
+	Error *string
+	// IsBackgrounded is Patch["is_backgrounded"]: set when the task moved to
+	// the background or back.
+	IsBackgrounded *bool
 }
 
 // AsTaskStarted returns the typed form of a task_started message. ok is false
@@ -250,6 +262,10 @@ func decodeTaskStarted(m *SystemMessage) (*TaskStartedMessage, error) {
 		SessionID:     f.str("session_id"),
 		ToolUseID:     f.optStr("tool_use_id"),
 		TaskType:      f.optStr("task_type"),
+		SubagentType:  f.optStr("subagent_type"),
+	}
+	if b, ok := m.Data["is_backgrounded"].(bool); ok {
+		msg.IsBackgrounded = &b
 	}
 	if f.err != nil {
 		return nil, f.err
@@ -317,6 +333,12 @@ func decodeTaskUpdated(m *SystemMessage) *TaskUpdatedMessage {
 	if s, ok := patch["status"].(string); ok {
 		status := TaskUpdatedStatus(s)
 		msg.Status = &status
+	}
+	if s, ok := patch["error"].(string); ok {
+		msg.Error = &s
+	}
+	if b, ok := patch["is_backgrounded"].(bool); ok {
+		msg.IsBackgrounded = &b
 	}
 	return msg
 }

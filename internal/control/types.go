@@ -4,6 +4,7 @@ package control
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/severity1/claude-agent-sdk-go/internal/shared"
 )
@@ -129,6 +130,127 @@ type InitializeRequest struct {
 type InitializeResponse struct {
 	// SupportedCommands lists the control commands supported by this CLI version.
 	SupportedCommands []string `json:"supported_commands,omitempty"`
+	// Commands lists the slash commands and skills the session can run.
+	Commands []SlashCommand `json:"commands,omitempty"`
+	// Models lists the models the session can select, for example with SetModel.
+	Models []ModelInfo `json:"models,omitempty"`
+	// Account says how the CLI is signed in. It is nil when the CLI sent none.
+	Account *AccountInfo `json:"account,omitempty"`
+	// Raw is the whole response as decoded JSON. Read it for the fields
+	// without a typed form above, such as agents, output_style or pid.
+	Raw map[string]any `json:"-"`
+}
+
+// SlashCommand is one slash command or skill of the initialize response.
+type SlashCommand struct {
+	// Name is the command name without the leading slash.
+	Name string `json:"name"`
+	// Description says what the command does.
+	Description string `json:"description"`
+	// ArgumentHint is the hint for the command's arguments, such as "<file>".
+	ArgumentHint string `json:"argumentHint,omitempty"`
+	// Aliases are other names that run the same command.
+	Aliases []string `json:"aliases,omitempty"`
+}
+
+// ModelInfo is one selectable model of the initialize response.
+type ModelInfo struct {
+	// Value is the identifier to select the model with: an alias such as
+	// "default", "sonnet" or "opus[1m]", or a full model ID.
+	Value string `json:"value"`
+	// ResolvedModel is the model ID that Value resolves to, when the CLI knows it.
+	ResolvedModel string `json:"resolvedModel,omitempty"`
+	// DisplayName is the name to show a user.
+	DisplayName string `json:"displayName"`
+	// Description describes the model.
+	Description string `json:"description"`
+	// SupportsEffort says whether the model takes an effort level.
+	SupportsEffort bool `json:"supportsEffort,omitempty"`
+	// SupportedEffortLevels lists the effort levels the model takes.
+	SupportedEffortLevels []shared.EffortLevel `json:"supportedEffortLevels,omitempty"`
+	// SupportsAdaptiveThinking says whether the model decides itself when
+	// and how much to think.
+	SupportsAdaptiveThinking bool `json:"supportsAdaptiveThinking,omitempty"`
+	// SupportsFastMode says whether the model has a fast mode.
+	SupportsFastMode bool `json:"supportsFastMode,omitempty"`
+	// SupportsAutoMode says whether the model can run in auto permission mode.
+	SupportsAutoMode bool `json:"supportsAutoMode,omitempty"`
+}
+
+// APIProvider is the API backend the CLI talks to.
+type APIProvider string
+
+// APIProvider values.
+const (
+	APIProviderFirstParty           APIProvider = "firstParty"
+	APIProviderBedrock              APIProvider = "bedrock"
+	APIProviderVertex               APIProvider = "vertex"
+	APIProviderFoundry              APIProvider = "foundry"
+	APIProviderAnthropicAws         APIProvider = "anthropicAws"
+	APIProviderAnthropicGoogleCloud APIProvider = "anthropicGoogleCloud"
+	APIProviderMantle               APIProvider = "mantle"
+	APIProviderGateway              APIProvider = "gateway"
+)
+
+// AccountInfo is the account of the initialize response. Every field is
+// optional: a CLI that is not signed in, or that uses an API key or a
+// third-party provider, leaves most of them empty.
+type AccountInfo struct {
+	// Email is the signed-in user's email address.
+	Email string `json:"email,omitempty"`
+	// Organization is the signed-in user's organization.
+	Organization string `json:"organization,omitempty"`
+	// SubscriptionType is the plan of a subscription sign-in, such as "max".
+	SubscriptionType string `json:"subscriptionType,omitempty"`
+	// TokenSource names where the auth token comes from, such as the
+	// environment variable that holds it. It is "none" without a token.
+	TokenSource string `json:"tokenSource,omitempty"`
+	// APIKeySource names where the API key comes from.
+	APIKeySource string `json:"apiKeySource,omitempty"`
+	// APIProvider is the API backend in use.
+	APIProvider APIProvider `json:"apiProvider,omitempty"`
+}
+
+// ParseInitializeResponse returns the typed form of an initialize response
+// decoded from JSON. It is lenient: a field of an unexpected shape is left
+// empty, so a CLI that changes one field does not fail the handshake. Raw is
+// result itself, not a copy.
+func ParseInitializeResponse(result map[string]any) *InitializeResponse {
+	resp := &InitializeResponse{Raw: result}
+	if cmds, ok := result["supported_commands"].([]any); ok {
+		for _, cmd := range cmds {
+			if cmdStr, ok := cmd.(string); ok {
+				resp.SupportedCommands = append(resp.SupportedCommands, cmdStr)
+			}
+		}
+	}
+	decodeJSONField(result["commands"], &resp.Commands)
+	decodeJSONField(result["models"], &resp.Models)
+	if _, ok := result["account"].(map[string]any); ok {
+		var account AccountInfo
+		if decodeJSONField(result["account"], &account) {
+			resp.Account = &account
+		}
+	}
+	return resp
+}
+
+// decodeJSONField decodes one value that encoding/json produced into a typed
+// target and reports whether it fit. On failure it resets the target.
+func decodeJSONField[T any](value any, target *T) bool {
+	if value == nil {
+		return false
+	}
+	data, err := json.Marshal(value)
+	if err == nil {
+		err = json.Unmarshal(data, target)
+	}
+	if err != nil {
+		var zero T
+		*target = zero
+		return false
+	}
+	return true
 }
 
 // SetPermissionModeRequest changes the permission mode at runtime.
