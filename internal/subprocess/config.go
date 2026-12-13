@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/severity1/claude-agent-sdk-go/internal/cli"
@@ -400,7 +401,7 @@ func (t *Transport) buildEnvironment() []string {
 	// session can start the CLI; ExtraEnv can set it again (Python #732).
 	var env []string
 	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "CLAUDECODE=") {
+		if !strings.HasPrefix(entry, "CLAUDECODE=") && !t.dropsInheritedEnv(entry) {
 			env = append(env, entry)
 		}
 	}
@@ -424,6 +425,47 @@ func (t *Transport) buildEnvironment() []string {
 	env = append(env, "CLAUDE_AGENT_SDK_VERSION="+shared.SDKVersion)
 
 	return env
+}
+
+// dropsInheritedEnv reports whether the caller asked to keep the inherited
+// "NAME=value" entry out of the subprocess environment.
+func (t *Transport) dropsInheritedEnv(entry string) bool {
+	if t.options == nil {
+		return false
+	}
+	return envEntryDropped(runtime.GOOS, entry, t.options.DropInheritedEnvPrefixes, t.options.DropInheritedEnv)
+}
+
+// envEntryDropped reports whether the name of a "NAME=value" entry starts
+// with one of prefixes or equals one of names. Windows environment names
+// ignore case, so they are compared in upper case there. An empty prefix
+// matches nothing, so it cannot drop the whole environment by accident.
+func envEntryDropped(goos, entry string, prefixes, names []string) bool {
+	if len(prefixes) == 0 && len(names) == 0 {
+		return false
+	}
+	name := entry
+	if i := strings.Index(entry, "="); i > 0 {
+		name = entry[:i]
+	}
+	fold := func(s string) string {
+		if goos == windowsOS {
+			return strings.ToUpper(s)
+		}
+		return s
+	}
+	name = fold(name)
+	for _, prefix := range prefixes {
+		if prefix != "" && strings.HasPrefix(name, fold(prefix)) {
+			return true
+		}
+	}
+	for _, exact := range names {
+		if name == fold(exact) {
+			return true
+		}
+	}
+	return false
 }
 
 // prepareMcpConfig generates MCP config file if needed and returns modified options.

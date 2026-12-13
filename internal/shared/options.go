@@ -379,6 +379,16 @@ type Options struct {
 	// These are merged with the system environment variables.
 	ExtraEnv map[string]string `json:"extra_env,omitempty"`
 
+	// DropInheritedEnvPrefixes drops every variable the subprocess would
+	// inherit from this process whose name starts with one of these prefixes.
+	// ExtraEnv and the variables the SDK sets itself are added afterwards, so
+	// they are never dropped.
+	DropInheritedEnvPrefixes []string `json:"drop_inherited_env_prefixes,omitempty"`
+
+	// DropInheritedEnv drops the inherited variables with exactly these names.
+	// It follows the same rules as DropInheritedEnvPrefixes.
+	DropInheritedEnv []string `json:"drop_inherited_env,omitempty"`
+
 	// OutputFormat specifies structured output format with JSON schema.
 	// When set, Claude's response will conform to the provided schema.
 	OutputFormat *OutputFormat `json:"output_format,omitempty"`

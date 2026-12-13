@@ -485,6 +485,35 @@ func WithEnvVar(key, value string) Option {
 	}
 }
 
+// WithDropInheritedEnvPrefixes keeps the subprocess from inheriting any
+// environment variable of this process whose name starts with one of the
+// prefixes. Use it when the caller's own environment must not leak into the
+// CLI, for example a provider's credentials or base URL.
+//
+// Only inherited variables are dropped. Variables set with WithEnv or
+// WithEnvVar, and the ones the SDK sets itself, are added afterwards and are
+// always passed. Multiple calls add to the list. Names are matched exactly,
+// except on Windows, where environment names ignore case.
+//
+// Example:
+//
+//	claudecode.WithDropInheritedEnvPrefixes("ANTHROPIC_", "CLAUDE_CODE_"),
+//	claudecode.WithEnvVar("ANTHROPIC_BASE_URL", gatewayURL), // still passed
+func WithDropInheritedEnvPrefixes(prefixes ...string) Option {
+	return func(o *Options) {
+		o.DropInheritedEnvPrefixes = append(o.DropInheritedEnvPrefixes, prefixes...)
+	}
+}
+
+// WithDropInheritedEnv keeps the subprocess from inheriting the environment
+// variables of this process with exactly these names. It follows the rules
+// of WithDropInheritedEnvPrefixes, and multiple calls add to the list.
+func WithDropInheritedEnv(names ...string) Option {
+	return func(o *Options) {
+		o.DropInheritedEnv = append(o.DropInheritedEnv, names...)
+	}
+}
+
 // WithBetas sets the SDK beta features to enable.
 // See https://docs.anthropic.com/en/api/beta-headers
 func WithBetas(betas ...SdkBeta) Option {

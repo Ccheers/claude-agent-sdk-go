@@ -147,6 +147,64 @@ func TestSubprocessEnvironmentVariables(t *testing.T) {
 			},
 		},
 		{
+			name:      "inherited_prefix_dropped",
+			parentEnv: map[string]string{"SDKTEST_GATEWAY_KEY": "k", "SDKTEST_GATEWAY_URL": "u", "SDKTESTKEEP": "1"},
+			options:   &shared.Options{DropInheritedEnvPrefixes: []string{"SDKTEST_"}},
+			validate: func(t *testing.T, env []string) {
+				assertEnvNotContainsKey(t, env, "SDKTEST_GATEWAY_KEY")
+				assertEnvNotContainsKey(t, env, "SDKTEST_GATEWAY_URL")
+				assertEnvContains(t, env, "SDKTESTKEEP=1")
+			},
+		},
+		{
+			name:      "inherited_name_dropped",
+			parentEnv: map[string]string{"SDKTEST_TOKEN": "t", "SDKTEST_TOKEN_FILE": "f"},
+			options:   &shared.Options{DropInheritedEnv: []string{"SDKTEST_TOKEN"}},
+			validate: func(t *testing.T, env []string) {
+				assertEnvNotContainsKey(t, env, "SDKTEST_TOKEN")
+				assertEnvContains(t, env, "SDKTEST_TOKEN_FILE=f")
+			},
+		},
+		{
+			// The filter covers inherited variables only: an explicit one stays.
+			name:      "explicit_env_survives_filter",
+			parentEnv: map[string]string{"SDKTEST_GATEWAY_KEY": "inherited"},
+			options: &shared.Options{
+				DropInheritedEnvPrefixes: []string{"SDKTEST_"},
+				DropInheritedEnv:         []string{"SDKTEST_GATEWAY_KEY"},
+				ExtraEnv:                 map[string]string{"SDKTEST_GATEWAY_KEY": "explicit"},
+			},
+			validate: func(t *testing.T, env []string) {
+				assertEnvContains(t, env, "SDKTEST_GATEWAY_KEY=explicit")
+				for _, e := range env {
+					if e == "SDKTEST_GATEWAY_KEY=inherited" {
+						t.Errorf("Environment still contains the inherited %s", e)
+					}
+				}
+			},
+		},
+		{
+			// Variables the SDK sets itself are not inherited, so they stay.
+			// The prefixes spare CLAUDE_SDK_TEST_*, which selects the mock CLI.
+			name:      "sdk_vars_survive_filter",
+			parentEnv: map[string]string{"CLAUDE_CODE_ENTRYPOINT": "x", "CLAUDE_CODE_SDKTEST": "1", "CLAUDE_AGENT_SDK_VERSION": "0.0.0"},
+			options: &shared.Options{
+				DropInheritedEnvPrefixes: []string{"CLAUDE_CODE_", "CLAUDE_AGENT_"},
+				EnableFileCheckpointing:  true,
+			},
+			validate: func(t *testing.T, env []string) {
+				assertEnvNotContainsKey(t, env, "CLAUDE_CODE_SDKTEST")
+				assertEnvContains(t, env, "CLAUDE_CODE_ENTRYPOINT=sdk-go")
+				assertEnvContains(t, env, "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=true")
+				assertEnvContains(t, env, "CLAUDE_AGENT_SDK_VERSION="+shared.SDKVersion)
+				for _, e := range env {
+					if e == "CLAUDE_CODE_ENTRYPOINT=x" {
+						t.Errorf("Environment still contains the inherited %s", e)
+					}
+				}
+			},
+		},
+		{
 			name: "nil_extra_env_works",
 			options: &shared.Options{
 				ExtraEnv: nil,
@@ -204,6 +262,39 @@ func TestSubprocessEnvironmentVariables(t *testing.T) {
 				tt.validate(t, transport.cmd.Env)
 			} else {
 				t.Error("Expected command environment to be set")
+			}
+		})
+	}
+}
+
+// TestEnvEntryDropped pins how the inherited-environment filter matches names.
+func TestEnvEntryDropped(t *testing.T) {
+	tests := []struct {
+		name     string
+		goos     string
+		entry    string
+		prefixes []string
+		names    []string
+		want     bool
+	}{
+		{"no_filter", "linux", "ANTHROPIC_API_KEY=k", nil, nil, false},
+		{"prefix_match", "linux", "ANTHROPIC_API_KEY=k", []string{"ANTHROPIC_"}, nil, true},
+		{"prefix_must_lead_the_name", "linux", "MY_ANTHROPIC_KEY=k", []string{"ANTHROPIC_"}, nil, false},
+		{"prefix_not_matched_in_value", "linux", "OTHER=ANTHROPIC_x", []string{"ANTHROPIC_"}, nil, false},
+		{"name_match", "linux", "HTTPS_PROXY=http://p", nil, []string{"HTTPS_PROXY"}, true},
+		{"name_is_exact", "linux", "HTTPS_PROXY_EXTRA=1", nil, []string{"HTTPS_PROXY"}, false},
+		{"case_sensitive_off_windows", "linux", "https_proxy=http://p", nil, []string{"HTTPS_PROXY"}, false},
+		{"windows_ignores_case_name", "windows", "Https_Proxy=http://p", nil, []string{"HTTPS_PROXY"}, true},
+		{"windows_ignores_case_prefix", "windows", "Anthropic_Api_Key=k", []string{"anthropic_"}, nil, true},
+		{"empty_prefix_matches_nothing", "linux", "PATH=/bin", []string{""}, nil, false},
+		{"empty_value", "linux", "ANTHROPIC_API_KEY=", []string{"ANTHROPIC_"}, nil, true},
+		{"windows_drive_entry_kept", "windows", "=C:=C:\\dir", []string{"C"}, []string{"C:"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := envEntryDropped(tt.goos, tt.entry, tt.prefixes, tt.names); got != tt.want {
+				t.Errorf("envEntryDropped(%q, %q, %v, %v) = %v, want %v",
+					tt.goos, tt.entry, tt.prefixes, tt.names, got, tt.want)
 			}
 		})
 	}
