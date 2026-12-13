@@ -26,6 +26,10 @@ type Client interface {
 	Query(ctx context.Context, prompt string) error
 	QueryWithSession(ctx context.Context, prompt string, sessionID string) error
 	QueryStream(ctx context.Context, messages <-chan StreamMessage) error
+	// SendMessage writes one message to the CLI and returns only when the
+	// write has finished: nil means the CLI process received the message.
+	// Unlike QueryStream, a failed write is returned here, to the caller.
+	SendMessage(ctx context.Context, message StreamMessage) error
 	ReceiveMessages(ctx context.Context) <-chan Message
 	ReceiveResponse(ctx context.Context) MessageIterator
 	Interrupt(ctx context.Context) error
@@ -549,6 +553,45 @@ func (c *ClientImpl) QueryStream(ctx context.Context, messages <-chan StreamMess
 	}()
 
 	return nil
+}
+
+// SendMessage writes one message to the CLI and returns only when the write
+// has finished. A nil error means the whole line reached the CLI's stdin; the
+// CLI may still queue it behind the turn that is running. A failed write is
+// returned to the caller, never through ReceiveResponse, so the caller knows
+// which message was lost.
+//
+// The message is written as given: set Type, Message and SessionID yourself,
+// and UUID to bind the reply to this send (the CLI echoes it back as
+// user_message_uuid). Use Query for a plain text prompt, and QueryStream to
+// hand over a channel of messages without waiting for each write.
+//
+// It returns an error when the client is not connected, a *ConnectionError
+// when the CLI process has exited (see Err), and ctx.Err() when ctx is done
+// before the write starts. Calls from several goroutines are safe; each
+// message is written whole, in the order the writes start.
+//
+// Example:
+//
+//	err := client.SendMessage(ctx, claudecode.StreamMessage{
+//	    Type:      "user",
+//	    UUID:      messageID,
+//	    Message:   map[string]interface{}{"role": "user", "content": "What is Go?"},
+//	    SessionID: "default",
+//	})
+func (c *ClientImpl) SendMessage(ctx context.Context, message StreamMessage) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	transport, err := c.liveTransport()
+	if err != nil {
+		return err
+	}
+
+	// Without the mutex, so a write that waits on a full pipe never blocks
+	// Disconnect or other operations.
+	return transport.SendMessage(ctx, message)
 }
 
 // ReceiveMessages returns a channel of incoming messages.
