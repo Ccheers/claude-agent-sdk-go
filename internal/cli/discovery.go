@@ -484,6 +484,7 @@ func CheckCLIVersion(ctx context.Context, cliPath string) (warning string) {
 
 	// Run CLI with -v flag (matches Python SDK)
 	cmd := exec.CommandContext(checkCtx, cliPath, "-v")
+	HideConsoleWindow(cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		return "" // Silently ignore errors (matches Python SDK)
