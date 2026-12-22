@@ -328,6 +328,47 @@ func WithResumeDropsTurn(messageUUID string) Option {
 	}
 }
 
+// WithSessionID sets the ID the CLI gives the session (--session-id) instead
+// of letting it choose one. The ID must be a UUID; the CLI exits on any other
+// value, so Connect fails. An empty ID is the same as not setting one. Use it
+// when the caller needs to know the session ID before the first message.
+//
+// With WithResume and WithForkSession it names the forked copy:
+//
+//	claudecode.WithResume(sourceID),
+//	claudecode.WithForkSession(true),
+//	claudecode.WithSessionID(newID),
+//
+// Do not also pass session-id through WithExtraArgs.
+func WithSessionID(sessionID string) Option {
+	return func(o *Options) {
+		o.SessionID = &sessionID
+	}
+}
+
+// AutocompactAuto is the WithAutocompact value that lets the CLI choose the
+// context size at which it compacts.
+const AutocompactAuto = "auto"
+
+// WithAutocompact sets the context size at which the CLI compacts the
+// conversation by itself (--autocompact): AutocompactAuto, or a token count
+// as a string, which the CLI accepts from 100k to 1M ("600000" or "600k");
+// the CLI exits on any other value, so Connect fails. An empty value is the
+// same as not setting one. A large window is usually paired with a model
+// that has a large context window, such as one named with the "[1m]" suffix.
+//
+// Example:
+//
+//	claudecode.WithModel("sonnet[1m]"),
+//	claudecode.WithAutocompact(strconv.Itoa(600000)),
+//
+// Do not also pass autocompact through WithExtraArgs.
+func WithAutocompact(window string) Option {
+	return func(o *Options) {
+		o.Autocompact = &window
+	}
+}
+
 // WithCwd sets the working directory.
 func WithCwd(cwd string) Option {
 	return func(o *Options) {
@@ -346,6 +387,39 @@ func WithAddDirs(dirs ...string) Option {
 func WithMcpServers(servers map[string]McpServerConfig) Option {
 	return func(o *Options) {
 		o.McpServers = servers
+	}
+}
+
+// WithStrictMcpConfig makes the CLI use only the MCP servers of
+// WithMcpServers (--strict-mcp-config). Every other MCP configuration, such
+// as the user's and the project's, is ignored. Without it those servers load
+// next to the ones of WithMcpServers.
+//
+// Do not also pass strict-mcp-config through WithExtraArgs.
+func WithStrictMcpConfig(strict bool) Option {
+	return func(o *Options) {
+		o.StrictMcpConfig = strict
+	}
+}
+
+// WithMcpConfigPath sets where the SDK writes the MCP config file it passes
+// to the CLI as --mcp-config. The file holds the servers of WithMcpServers,
+// including the headers of remote servers, which often carry a token. Without
+// this option it is a temporary file in the system temp directory.
+//
+// The directory must exist. A file already at the path is replaced. The file
+// is readable by the owner alone (0600), a relative path is resolved against
+// this process's working directory, and the SDK removes the file on
+// Disconnect or when Connect fails. Nothing is written when no MCP server is
+// configured.
+//
+// Example:
+//
+//	claudecode.WithMcpServers(servers),
+//	claudecode.WithMcpConfigPath(filepath.Join(threadDir, "mcp.json")),
+func WithMcpConfigPath(path string) Option {
+	return func(o *Options) {
+		o.McpConfigPath = &path
 	}
 }
 
@@ -482,6 +556,35 @@ func WithEnvVar(key, value string) Option {
 			o.ExtraEnv = make(map[string]string)
 		}
 		o.ExtraEnv[key] = value
+	}
+}
+
+// WithDropInheritedEnvPrefixes keeps the subprocess from inheriting any
+// environment variable of this process whose name starts with one of the
+// prefixes. Use it when the caller's own environment must not leak into the
+// CLI, for example a provider's credentials or base URL.
+//
+// Only inherited variables are dropped. Variables set with WithEnv or
+// WithEnvVar, and the ones the SDK sets itself, are added afterwards and are
+// always passed. Multiple calls add to the list. Names are matched exactly,
+// except on Windows, where environment names ignore case.
+//
+// Example:
+//
+//	claudecode.WithDropInheritedEnvPrefixes("ANTHROPIC_", "CLAUDE_CODE_"),
+//	claudecode.WithEnvVar("ANTHROPIC_BASE_URL", gatewayURL), // still passed
+func WithDropInheritedEnvPrefixes(prefixes ...string) Option {
+	return func(o *Options) {
+		o.DropInheritedEnvPrefixes = append(o.DropInheritedEnvPrefixes, prefixes...)
+	}
+}
+
+// WithDropInheritedEnv keeps the subprocess from inheriting the environment
+// variables of this process with exactly these names. It follows the rules
+// of WithDropInheritedEnvPrefixes, and multiple calls add to the list.
+func WithDropInheritedEnv(names ...string) Option {
+	return func(o *Options) {
+		o.DropInheritedEnv = append(o.DropInheritedEnv, names...)
 	}
 }
 

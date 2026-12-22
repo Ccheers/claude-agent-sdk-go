@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"reflect"
 	"testing"
 )
 
@@ -1036,6 +1037,63 @@ func TestWithEnvOptions(t *testing.T) {
 }
 
 // TestWithEnvIntegration tests environment variable options integration with other options
+// TestWithSessionIDStrictMcpConfigAndAutocompact tests the options behind
+// --session-id, --strict-mcp-config and --autocompact.
+func TestWithSessionIDStrictMcpConfigAndAutocompact(t *testing.T) {
+	defaults := NewOptions()
+	if defaults.SessionID != nil || defaults.StrictMcpConfig || defaults.Autocompact != nil {
+		t.Errorf("defaults: SessionID = %v, StrictMcpConfig = %v, Autocompact = %v; want all unset",
+			defaults.SessionID, defaults.StrictMcpConfig, defaults.Autocompact)
+	}
+
+	options := NewOptions(
+		WithSessionID("11111111-2222-4333-8444-555555555555"),
+		WithStrictMcpConfig(true),
+		WithAutocompact("600000"),
+	)
+	if options.SessionID == nil || *options.SessionID != "11111111-2222-4333-8444-555555555555" {
+		t.Errorf("SessionID = %v", options.SessionID)
+	}
+	if !options.StrictMcpConfig {
+		t.Error("StrictMcpConfig = false, want true")
+	}
+	if options.Autocompact == nil || *options.Autocompact != "600000" {
+		t.Errorf("Autocompact = %v, want 600000", options.Autocompact)
+	}
+
+	options = NewOptions(WithStrictMcpConfig(true), WithStrictMcpConfig(false), WithAutocompact(AutocompactAuto))
+	if options.StrictMcpConfig {
+		t.Error("StrictMcpConfig = true after WithStrictMcpConfig(false)")
+	}
+	if options.Autocompact == nil || *options.Autocompact != "auto" {
+		t.Errorf("Autocompact = %v, want auto", options.Autocompact)
+	}
+}
+
+// TestWithDropInheritedEnv tests that the inherited-environment filter
+// options accumulate over several calls.
+func TestWithDropInheritedEnv(t *testing.T) {
+	options := NewOptions(
+		WithDropInheritedEnvPrefixes("ANTHROPIC_", "CLAUDE_CODE_"),
+		WithDropInheritedEnv("HTTPS_PROXY"),
+		WithDropInheritedEnvPrefixes("AWS_"),
+		WithDropInheritedEnv("HTTP_PROXY", "NO_PROXY"),
+	)
+
+	wantPrefixes := []string{"ANTHROPIC_", "CLAUDE_CODE_", "AWS_"}
+	if !reflect.DeepEqual(options.DropInheritedEnvPrefixes, wantPrefixes) {
+		t.Errorf("DropInheritedEnvPrefixes = %v, want %v", options.DropInheritedEnvPrefixes, wantPrefixes)
+	}
+	wantNames := []string{"HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"}
+	if !reflect.DeepEqual(options.DropInheritedEnv, wantNames) {
+		t.Errorf("DropInheritedEnv = %v, want %v", options.DropInheritedEnv, wantNames)
+	}
+
+	if defaults := NewOptions(); defaults.DropInheritedEnvPrefixes != nil || defaults.DropInheritedEnv != nil {
+		t.Errorf("default filter = %v / %v, want none", defaults.DropInheritedEnvPrefixes, defaults.DropInheritedEnv)
+	}
+}
+
 func TestWithEnvIntegration(t *testing.T) {
 	options := NewOptions(
 		WithSystemPrompt("You are a helpful assistant"),

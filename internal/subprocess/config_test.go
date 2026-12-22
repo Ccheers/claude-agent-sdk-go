@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -147,6 +148,64 @@ func TestSubprocessEnvironmentVariables(t *testing.T) {
 			},
 		},
 		{
+			name:      "inherited_prefix_dropped",
+			parentEnv: map[string]string{"SDKTEST_GATEWAY_KEY": "k", "SDKTEST_GATEWAY_URL": "u", "SDKTESTKEEP": "1"},
+			options:   &shared.Options{DropInheritedEnvPrefixes: []string{"SDKTEST_"}},
+			validate: func(t *testing.T, env []string) {
+				assertEnvNotContainsKey(t, env, "SDKTEST_GATEWAY_KEY")
+				assertEnvNotContainsKey(t, env, "SDKTEST_GATEWAY_URL")
+				assertEnvContains(t, env, "SDKTESTKEEP=1")
+			},
+		},
+		{
+			name:      "inherited_name_dropped",
+			parentEnv: map[string]string{"SDKTEST_TOKEN": "t", "SDKTEST_TOKEN_FILE": "f"},
+			options:   &shared.Options{DropInheritedEnv: []string{"SDKTEST_TOKEN"}},
+			validate: func(t *testing.T, env []string) {
+				assertEnvNotContainsKey(t, env, "SDKTEST_TOKEN")
+				assertEnvContains(t, env, "SDKTEST_TOKEN_FILE=f")
+			},
+		},
+		{
+			// The filter covers inherited variables only: an explicit one stays.
+			name:      "explicit_env_survives_filter",
+			parentEnv: map[string]string{"SDKTEST_GATEWAY_KEY": "inherited"},
+			options: &shared.Options{
+				DropInheritedEnvPrefixes: []string{"SDKTEST_"},
+				DropInheritedEnv:         []string{"SDKTEST_GATEWAY_KEY"},
+				ExtraEnv:                 map[string]string{"SDKTEST_GATEWAY_KEY": "explicit"},
+			},
+			validate: func(t *testing.T, env []string) {
+				assertEnvContains(t, env, "SDKTEST_GATEWAY_KEY=explicit")
+				for _, e := range env {
+					if e == "SDKTEST_GATEWAY_KEY=inherited" {
+						t.Errorf("Environment still contains the inherited %s", e)
+					}
+				}
+			},
+		},
+		{
+			// Variables the SDK sets itself are not inherited, so they stay.
+			// The prefixes spare CLAUDE_SDK_TEST_*, which selects the mock CLI.
+			name:      "sdk_vars_survive_filter",
+			parentEnv: map[string]string{"CLAUDE_CODE_ENTRYPOINT": "x", "CLAUDE_CODE_SDKTEST": "1", "CLAUDE_AGENT_SDK_VERSION": "0.0.0"},
+			options: &shared.Options{
+				DropInheritedEnvPrefixes: []string{"CLAUDE_CODE_", "CLAUDE_AGENT_"},
+				EnableFileCheckpointing:  true,
+			},
+			validate: func(t *testing.T, env []string) {
+				assertEnvNotContainsKey(t, env, "CLAUDE_CODE_SDKTEST")
+				assertEnvContains(t, env, "CLAUDE_CODE_ENTRYPOINT=sdk-go")
+				assertEnvContains(t, env, "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=true")
+				assertEnvContains(t, env, "CLAUDE_AGENT_SDK_VERSION="+shared.SDKVersion)
+				for _, e := range env {
+					if e == "CLAUDE_CODE_ENTRYPOINT=x" {
+						t.Errorf("Environment still contains the inherited %s", e)
+					}
+				}
+			},
+		},
+		{
 			name: "nil_extra_env_works",
 			options: &shared.Options{
 				ExtraEnv: nil,
@@ -204,6 +263,39 @@ func TestSubprocessEnvironmentVariables(t *testing.T) {
 				tt.validate(t, transport.cmd.Env)
 			} else {
 				t.Error("Expected command environment to be set")
+			}
+		})
+	}
+}
+
+// TestEnvEntryDropped pins how the inherited-environment filter matches names.
+func TestEnvEntryDropped(t *testing.T) {
+	tests := []struct {
+		name     string
+		goos     string
+		entry    string
+		prefixes []string
+		names    []string
+		want     bool
+	}{
+		{"no_filter", "linux", "ANTHROPIC_API_KEY=k", nil, nil, false},
+		{"prefix_match", "linux", "ANTHROPIC_API_KEY=k", []string{"ANTHROPIC_"}, nil, true},
+		{"prefix_must_lead_the_name", "linux", "MY_ANTHROPIC_KEY=k", []string{"ANTHROPIC_"}, nil, false},
+		{"prefix_not_matched_in_value", "linux", "OTHER=ANTHROPIC_x", []string{"ANTHROPIC_"}, nil, false},
+		{"name_match", "linux", "HTTPS_PROXY=http://p", nil, []string{"HTTPS_PROXY"}, true},
+		{"name_is_exact", "linux", "HTTPS_PROXY_EXTRA=1", nil, []string{"HTTPS_PROXY"}, false},
+		{"case_sensitive_off_windows", "linux", "https_proxy=http://p", nil, []string{"HTTPS_PROXY"}, false},
+		{"windows_ignores_case_name", "windows", "Https_Proxy=http://p", nil, []string{"HTTPS_PROXY"}, true},
+		{"windows_ignores_case_prefix", "windows", "Anthropic_Api_Key=k", []string{"anthropic_"}, nil, true},
+		{"empty_prefix_matches_nothing", "linux", "PATH=/bin", []string{""}, nil, false},
+		{"empty_value", "linux", "ANTHROPIC_API_KEY=", []string{"ANTHROPIC_"}, nil, true},
+		{"windows_drive_entry_kept", "windows", "=C:=C:\\dir", []string{"C"}, []string{"C:"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := envEntryDropped(tt.goos, tt.entry, tt.prefixes, tt.names); got != tt.want {
+				t.Errorf("envEntryDropped(%q, %q, %v, %v) = %v, want %v",
+					tt.goos, tt.entry, tt.prefixes, tt.names, got, tt.want)
 			}
 		})
 	}
@@ -306,12 +398,12 @@ func TestTransportMcpServerConfiguration(t *testing.T) {
 			},
 			validate: func(t *testing.T, transport *Transport) {
 				t.Helper()
-				if transport.mcpConfigFile == nil {
+				if transport.mcpConfigPath == "" {
 					t.Fatal("Expected MCP config file to be generated")
 				}
 
 				// Read and verify the generated config file
-				configData, err := os.ReadFile(transport.mcpConfigFile.Name())
+				configData, err := os.ReadFile(transport.mcpConfigPath)
 				if err != nil {
 					t.Fatalf("Failed to read MCP config file: %v", err)
 				}
@@ -355,11 +447,11 @@ func TestTransportMcpServerConfiguration(t *testing.T) {
 			},
 			validate: func(t *testing.T, transport *Transport) {
 				t.Helper()
-				if transport.mcpConfigFile == nil {
+				if transport.mcpConfigPath == "" {
 					t.Fatal("Expected MCP config file to be generated")
 				}
 
-				configPath := transport.mcpConfigFile.Name()
+				configPath := transport.mcpConfigPath
 
 				// Verify file exists while transport is connected
 				if _, err := os.Stat(configPath); os.IsNotExist(err) {
@@ -387,7 +479,7 @@ func TestTransportMcpServerConfiguration(t *testing.T) {
 			},
 			validate: func(t *testing.T, transport *Transport) {
 				t.Helper()
-				if transport.mcpConfigFile != nil {
+				if transport.mcpConfigPath != "" {
 					t.Error("MCP config file should not be generated when McpServers is empty")
 				}
 			},
@@ -411,10 +503,10 @@ func TestTransportMcpServerConfiguration(t *testing.T) {
 			},
 			validate: func(t *testing.T, transport *Transport) {
 				t.Helper()
-				if transport.mcpConfigFile == nil {
+				if transport.mcpConfigPath == "" {
 					t.Fatal("Expected MCP config file to be generated")
 				}
-				configData, err := os.ReadFile(transport.mcpConfigFile.Name())
+				configData, err := os.ReadFile(transport.mcpConfigPath)
 				if err != nil {
 					t.Fatalf("Failed to read MCP config file: %v", err)
 				}
@@ -454,10 +546,10 @@ func TestTransportMcpServerConfiguration(t *testing.T) {
 			},
 			validate: func(t *testing.T, transport *Transport) {
 				t.Helper()
-				if transport.mcpConfigFile == nil {
+				if transport.mcpConfigPath == "" {
 					t.Fatal("Expected MCP config file to be generated")
 				}
-				configData, err := os.ReadFile(transport.mcpConfigFile.Name())
+				configData, err := os.ReadFile(transport.mcpConfigPath)
 				if err != nil {
 					t.Fatalf("Failed to read MCP config file: %v", err)
 				}
@@ -643,4 +735,213 @@ func TestGenerateMcpConfigFileRemoteServerAuth(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("config = %s", data)
 	}
+}
+
+// mcpConfigTestServers is one remote server whose headers carry a token, the
+// reason the config file must be private and must not outlive the transport.
+func mcpConfigTestServers() map[string]shared.McpServerConfig {
+	return map[string]shared.McpServerConfig{
+		"tools": &shared.McpHTTPServerConfig{
+			Type:    shared.McpServerTypeHTTP,
+			URL:     "http://127.0.0.1:1/mcp",
+			Headers: map[string]string{"x-token": "secret"},
+		},
+	}
+}
+
+// TestMcpConfigPath pins where the MCP config file is written when the caller
+// names a path, its permissions, and that the transport removes it.
+func TestMcpConfigPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mcp.json")
+	// A stale, world-readable file at the path is replaced, not reused.
+	if err := os.WriteFile(path, []byte("stale"), 0o644); err != nil { //nolint:gosec // G306: the test needs a loose mode
+		t.Fatal(err)
+	}
+	transport := New("/usr/bin/claude", &shared.Options{
+		McpServers:    mcpConfigTestServers(),
+		McpConfigPath: &path,
+	}, "sdk-go")
+
+	opts, err := transport.prepareMcpConfig()
+	if err != nil {
+		t.Fatalf("prepareMcpConfig: %v", err)
+	}
+	if got := opts.ExtraArgs["mcp-config"]; got == nil || *got != path {
+		t.Fatalf("--mcp-config = %v, want %q", got, path)
+	}
+
+	data, err := os.ReadFile(path) //nolint:gosec // G304: path is under t.TempDir
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config struct {
+		McpServers map[string]struct {
+			Headers map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(data, &config); err != nil {
+		t.Fatalf("config is not valid JSON: %v (%s)", err, data)
+	}
+	if got := config.McpServers["tools"].Headers["x-token"]; got != "secret" {
+		t.Errorf("headers x-token = %q, want %q", got, "secret")
+	}
+	if runtime.GOOS != windowsOS {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mode := info.Mode().Perm(); mode != 0o600 {
+			t.Errorf("file mode = %o, want 600", mode)
+		}
+	}
+
+	transport.cleanup()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("config file still exists after cleanup (stat error: %v)", err)
+	}
+}
+
+// TestMcpConfigPathRelative pins that a relative path reaches the CLI as an
+// absolute one: the CLI runs in Options.Cwd, not in this process's directory.
+func TestMcpConfigPathRelative(t *testing.T) {
+	dir := t.TempDir()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(wd) }()
+
+	rel := "mcp.json"
+	transport := New("/usr/bin/claude", &shared.Options{
+		McpServers:    mcpConfigTestServers(),
+		McpConfigPath: &rel,
+	}, "sdk-go")
+	opts, err := transport.prepareMcpConfig()
+	if err != nil {
+		t.Fatalf("prepareMcpConfig: %v", err)
+	}
+	defer transport.cleanup()
+
+	got := opts.ExtraArgs["mcp-config"]
+	if got == nil || !filepath.IsAbs(*got) || filepath.Base(*got) != rel {
+		t.Fatalf("--mcp-config = %v, want an absolute path to %s", got, rel)
+	}
+	if _, err := os.Stat(*got); err != nil {
+		t.Errorf("config file not written at %s: %v", *got, err)
+	}
+}
+
+// TestMcpConfigPathErrors pins that a path that cannot be created fails the
+// connection and that a path without servers writes nothing.
+func TestMcpConfigPathErrors(t *testing.T) {
+	t.Run("missing_directory", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "absent", "mcp.json")
+		transport := New("/usr/bin/claude", &shared.Options{
+			McpServers:    mcpConfigTestServers(),
+			McpConfigPath: &path,
+		}, "sdk-go")
+		if _, err := transport.prepareMcpConfig(); err == nil {
+			transport.cleanup()
+			t.Fatal("prepareMcpConfig() error = nil, want an error for a missing directory")
+		}
+	})
+
+	t.Run("no_servers_writes_nothing", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "mcp.json")
+		transport := New("/usr/bin/claude", &shared.Options{McpConfigPath: &path}, "sdk-go")
+		opts, err := transport.prepareMcpConfig()
+		if err != nil {
+			t.Fatalf("prepareMcpConfig: %v", err)
+		}
+		if _, ok := opts.ExtraArgs["mcp-config"]; ok {
+			t.Error("--mcp-config set without MCP servers")
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("config file written without MCP servers (stat error: %v)", err)
+		}
+	})
+}
+
+// TestMcpConfigFileRemoved pins that the transport removes the MCP config
+// file it wrote, for the default temporary file and for a caller's path,
+// both on Close and when Connect fails after writing it.
+func TestMcpConfigFileRemoved(t *testing.T) {
+	assertGone := func(t *testing.T, path string) {
+		t.Helper()
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("config file %s still exists (stat error: %v)", path, err)
+		}
+	}
+
+	t.Run("default_temp_file_on_close", func(t *testing.T) {
+		ctx, cancel := setupTransportTestContext(t, 10*time.Second)
+		defer cancel()
+		transport := New(newTransportMockCLI(t), &shared.Options{McpServers: mcpConfigTestServers()}, "sdk-go")
+		connectTransportSafely(ctx, t, transport)
+		if transport.mcpConfigPath == "" {
+			t.Fatal("no MCP config file after Connect")
+		}
+		path := transport.mcpConfigPath
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("config file missing while connected: %v", err)
+		}
+		if err := transport.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		assertGone(t, path)
+	})
+
+	t.Run("caller_path_on_close", func(t *testing.T) {
+		ctx, cancel := setupTransportTestContext(t, 10*time.Second)
+		defer cancel()
+		path := filepath.Join(t.TempDir(), "mcp.json")
+		transport := New(newTransportMockCLI(t), &shared.Options{
+			McpServers:    mcpConfigTestServers(),
+			McpConfigPath: &path,
+		}, "sdk-go")
+		connectTransportSafely(ctx, t, transport)
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("config file missing while connected: %v", err)
+		}
+		if err := transport.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		assertGone(t, path)
+	})
+
+	t.Run("caller_removes_after_handshake", func(t *testing.T) {
+		ctx, cancel := setupTransportTestContext(t, 10*time.Second)
+		defer cancel()
+		path := filepath.Join(t.TempDir(), "mcp.json")
+		transport := New(newTransportMockCLI(t), &shared.Options{
+			McpServers:    mcpConfigTestServers(),
+			McpConfigPath: &path,
+		}, "sdk-go")
+		connectTransportSafely(ctx, t, transport)
+		defer disconnectTransportSafely(t, transport)
+
+		if err := os.Remove(path); err != nil {
+			t.Fatalf("握手后删除 MCP 配置文件: %v", err)
+		}
+		assertGone(t, path)
+		assertNoTransportError(t, transport.Interrupt(ctx))
+	})
+
+	t.Run("connect_fails_on_working_directory", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "mcp.json")
+		cwd := filepath.Join(t.TempDir(), "absent")
+		transport := New(newTransportMockCLI(t), &shared.Options{
+			McpServers:    mcpConfigTestServers(),
+			McpConfigPath: &path,
+			Cwd:           &cwd,
+		}, "sdk-go")
+		if err := transport.Connect(context.Background()); err == nil {
+			_ = transport.Close()
+			t.Fatal("Connect() error = nil, want a working directory error")
+		}
+		assertGone(t, path)
+	})
 }

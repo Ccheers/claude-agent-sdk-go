@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/severity1/claude-agent-sdk-go/internal/cli"
@@ -12,8 +14,8 @@ import (
 	"github.com/severity1/claude-agent-sdk-go/internal/shared"
 )
 
-// generateMcpConfigFile creates a temporary MCP config file from options.McpServers.
-// Returns the file path. The file is stored in t.mcpConfigFile for cleanup.
+// generateMcpConfigFile writes the MCP config file from options.McpServers, at
+// options.McpConfigPath or as a temporary file.
 func (t *Transport) generateMcpConfigFile() (string, error) {
 	// Build servers map, stripping Instance field from SDK servers for CLI serialization
 	// The CLI doesn't need the Go instance - it routes mcp_message requests to the SDK
@@ -48,10 +50,10 @@ func (t *Transport) generateMcpConfigFile() (string, error) {
 		return "", fmt.Errorf("failed to marshal MCP config: %w", err)
 	}
 
-	// Create temporary file
-	tmpFile, err := os.CreateTemp("", "claude_mcp_config_*.json")
+	// Create the file: at the caller's path, or in the system temp directory
+	tmpFile, err := t.createMcpConfigFile()
 	if err != nil {
-		return "", fmt.Errorf("failed to create temp file: %w", err)
+		return "", fmt.Errorf("failed to create MCP config file: %w", err)
 	}
 
 	// Write config data
@@ -68,10 +70,33 @@ func (t *Transport) generateMcpConfigFile() (string, error) {
 		return "", fmt.Errorf("failed to sync MCP config file: %w", err)
 	}
 
-	// Store for cleanup later
-	t.mcpConfigFile = tmpFile
+	// Windows 上写句柄未关闭时，调用方无法在握手后立即删除含凭据的配置。
+	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmpFile.Name())
+		return "", fmt.Errorf("failed to close MCP config file: %w", err)
+	}
+	t.mcpConfigPath = tmpFile.Name()
+	return t.mcpConfigPath, nil
+}
 
-	return tmpFile.Name(), nil
+// createMcpConfigFile opens the file generateMcpConfigFile writes: the path
+// of Options.McpConfigPath, or a new temporary file. Both are created with
+// mode 0600, since the config can hold tokens in server headers.
+func (t *Transport) createMcpConfigFile() (*os.File, error) {
+	if t.options.McpConfigPath == nil || *t.options.McpConfigPath == "" {
+		return os.CreateTemp("", "claude_mcp_config_*.json")
+	}
+	// The CLI runs in Options.Cwd, so it needs an absolute path.
+	path, err := filepath.Abs(*t.options.McpConfigPath)
+	if err != nil {
+		return nil, err
+	}
+	// Remove and create exclusively: opening an existing file would keep its
+	// mode and would write through a symlink.
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: the caller chooses the path
 }
 
 // GetValidator returns the stream validator for diagnostic purposes.
@@ -400,7 +425,7 @@ func (t *Transport) buildEnvironment() []string {
 	// session can start the CLI; ExtraEnv can set it again (Python #732).
 	var env []string
 	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "CLAUDECODE=") {
+		if !strings.HasPrefix(entry, "CLAUDECODE=") && !t.dropsInheritedEnv(entry) {
 			env = append(env, entry)
 		}
 	}
@@ -424,6 +449,47 @@ func (t *Transport) buildEnvironment() []string {
 	env = append(env, "CLAUDE_AGENT_SDK_VERSION="+shared.SDKVersion)
 
 	return env
+}
+
+// dropsInheritedEnv reports whether the caller asked to keep the inherited
+// "NAME=value" entry out of the subprocess environment.
+func (t *Transport) dropsInheritedEnv(entry string) bool {
+	if t.options == nil {
+		return false
+	}
+	return envEntryDropped(runtime.GOOS, entry, t.options.DropInheritedEnvPrefixes, t.options.DropInheritedEnv)
+}
+
+// envEntryDropped reports whether the name of a "NAME=value" entry starts
+// with one of prefixes or equals one of names. Windows environment names
+// ignore case, so they are compared in upper case there. An empty prefix
+// matches nothing, so it cannot drop the whole environment by accident.
+func envEntryDropped(goos, entry string, prefixes, names []string) bool {
+	if len(prefixes) == 0 && len(names) == 0 {
+		return false
+	}
+	name := entry
+	if i := strings.Index(entry, "="); i > 0 {
+		name = entry[:i]
+	}
+	fold := func(s string) string {
+		if goos == windowsOS {
+			return strings.ToUpper(s)
+		}
+		return s
+	}
+	name = fold(name)
+	for _, prefix := range prefixes {
+		if prefix != "" && strings.HasPrefix(name, fold(prefix)) {
+			return true
+		}
+	}
+	for _, exact := range names {
+		if name == fold(exact) {
+			return true
+		}
+	}
+	return false
 }
 
 // prepareMcpConfig generates MCP config file if needed and returns modified options.

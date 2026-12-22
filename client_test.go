@@ -1074,6 +1074,130 @@ func TestClientAsyncErrorHandling(t *testing.T) {
 	assertClientMessageCount(t, transport, 1)
 }
 
+// TestClientSendMessage tests that SendMessage writes one message as given
+// and reports the outcome of the write to its caller.
+func TestClientSendMessage(t *testing.T) {
+	ctx, cancel := setupClientTestContext(t, 5*time.Second)
+	defer cancel()
+
+	message := StreamMessage{
+		Type: userMessageType,
+		UUID: "11111111-2222-4333-8444-555555555555",
+		Message: map[string]interface{}{
+			"role":    "user",
+			"content": []interface{}{map[string]interface{}{"type": "text", "text": "hello"}},
+		},
+		SessionID: "s-1",
+	}
+
+	t.Run("not_connected", func(t *testing.T) {
+		client := setupClientForTest(t, newClientMockTransport())
+		assertClientError(t, client.SendMessage(ctx, message), true, "not connected")
+	})
+
+	t.Run("written_as_given", func(t *testing.T) {
+		transport := newClientMockTransport()
+		client := setupClientForTest(t, transport)
+		defer disconnectClientSafely(t, client)
+		connectClientSafely(ctx, t, client)
+
+		assertNoError(t, client.SendMessage(ctx, message))
+		assertClientMessageCount(t, transport, 1)
+		sent, _ := transport.getSentMessage(0)
+		if !reflect.DeepEqual(sent, message) {
+			t.Errorf("sent = %+v, want %+v", sent, message)
+		}
+	})
+
+	t.Run("send_error_returned", func(t *testing.T) {
+		sendErr := fmt.Errorf("send failed")
+		transport := newClientMockTransportWithOptions(WithClientSendError(sendErr))
+		client := setupClientForTest(t, transport)
+		defer disconnectClientSafely(t, client)
+		connectClientSafely(ctx, t, client)
+
+		if err := client.SendMessage(ctx, message); !errors.Is(err, sendErr) {
+			t.Errorf("SendMessage() error = %v, want %v", err, sendErr)
+		}
+		assertClientMessageCount(t, transport, 0)
+	})
+
+	t.Run("cancelled_context", func(t *testing.T) {
+		transport := newClientMockTransport()
+		client := setupClientForTest(t, transport)
+		defer disconnectClientSafely(t, client)
+		connectClientSafely(ctx, t, client)
+
+		cancelled, cancelNow := context.WithCancel(ctx)
+		cancelNow()
+		if err := client.SendMessage(cancelled, message); !errors.Is(err, context.Canceled) {
+			t.Errorf("SendMessage() error = %v, want context.Canceled", err)
+		}
+		assertClientMessageCount(t, transport, 0)
+	})
+
+	t.Run("after_disconnect", func(t *testing.T) {
+		client := setupClientForTest(t, newClientMockTransport())
+		connectClientSafely(ctx, t, client)
+		disconnectClientSafely(t, client)
+		assertClientError(t, client.SendMessage(ctx, message), true, "not connected")
+	})
+}
+
+// blockingSendTransport holds every SendMessage until release is closed.
+type blockingSendTransport struct {
+	*clientMockTransport
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (b *blockingSendTransport) SendMessage(ctx context.Context, message StreamMessage) error {
+	b.entered <- struct{}{}
+	<-b.release
+	return b.clientMockTransport.SendMessage(ctx, message)
+}
+
+// TestClientSendMessageWaitsForWrite pins that SendMessage returns only after
+// the transport finished the write, unlike QueryStream.
+func TestClientSendMessageWaitsForWrite(t *testing.T) {
+	ctx, cancel := setupClientTestContext(t, 5*time.Second)
+	defer cancel()
+
+	transport := &blockingSendTransport{
+		clientMockTransport: newClientMockTransport(),
+		entered:             make(chan struct{}, 1),
+		release:             make(chan struct{}),
+	}
+	client := setupClientForTest(t, transport)
+	defer disconnectClientSafely(t, client)
+	connectClientSafely(ctx, t, client)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- client.SendMessage(ctx, StreamMessage{Type: userMessageType, SessionID: "s-1"})
+	}()
+
+	select {
+	case <-transport.entered:
+	case <-ctx.Done():
+		t.Fatal("SendMessage never reached the transport")
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("SendMessage returned %v before the write finished", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(transport.release)
+	select {
+	case err := <-done:
+		assertNoError(t, err)
+	case <-ctx.Done():
+		t.Fatal("SendMessage did not return after the write finished")
+	}
+	assertClientMessageCount(t, transport.clientMockTransport, 1)
+}
+
 // TestClientQueryStreamSendError tests that QueryStream propagates send errors
 // to the ReceiveResponse iterator rather than silently dropping them (C3).
 func TestClientQueryStreamSendError(t *testing.T) {
@@ -3218,6 +3342,53 @@ func TestGetServerInfo(t *testing.T) {
 	}
 }
 
+// TestGetInitializeResponse verifies the typed form of the initialize
+// response: models, account and commands, with the whole response in Raw.
+func TestGetInitializeResponse(t *testing.T) {
+	ctx, cancel := setupClientTestContext(t, 5*time.Second)
+	defer cancel()
+
+	client := setupClientForTest(t, newServerInfoTransport())
+	defer disconnectClientSafely(t, client)
+
+	_, err := client.GetInitializeResponse(ctx)
+	assertClientError(t, err, true, "not connected")
+
+	connectClientSafely(ctx, t, client)
+	resp, err := client.GetInitializeResponse(ctx)
+	assertNoError(t, err)
+	if resp == nil {
+		t.Fatal("GetInitializeResponse() = nil, want the initialize response")
+	}
+	if len(resp.Models) != 1 || resp.Models[0].Value != "opus[1m]" || !resp.Models[0].SupportsEffort ||
+		!reflect.DeepEqual(resp.Models[0].SupportedEffortLevels, []EffortLevel{EffortLow, EffortHigh}) {
+		t.Errorf("Models = %+v", resp.Models)
+	}
+	if len(resp.Commands) != 1 || resp.Commands[0].Name != "compact" {
+		t.Errorf("Commands = %+v", resp.Commands)
+	}
+	if resp.Account != nil {
+		t.Errorf("Account = %+v, want nil: the response has no account", resp.Account)
+	}
+	if !reflect.DeepEqual(resp.Raw, testInitializeResponse()) {
+		t.Errorf("Raw = %v, want the whole response", resp.Raw)
+	}
+
+	// A transport that does not keep the response has none.
+	plain := setupClientForTest(t, newClientMockTransport())
+	defer disconnectClientSafely(t, plain)
+	connectClientSafely(ctx, t, plain)
+	resp, err = plain.GetInitializeResponse(ctx)
+	assertNoError(t, err)
+	if resp != nil {
+		t.Errorf("GetInitializeResponse() = %+v, want nil for a transport without the response", resp)
+	}
+
+	disconnectClientSafely(t, client)
+	_, err = client.GetInitializeResponse(ctx)
+	assertClientError(t, err, true, "not connected")
+}
+
 // TestGetServerInfoConcurrent tests thread-safety of GetServerInfo
 func TestGetServerInfoConcurrent(t *testing.T) {
 	ctx, cancel := setupClientTestContext(t, 15*time.Second)
@@ -3912,6 +4083,9 @@ func TestValidateWindowsArgs(t *testing.T) {
 		{"resume_windows", windowsOS, &Options{Resume: &bad}, "resume"},
 		{"resume_session_at_windows", windowsOS, &Options{ResumeSessionAt: &bad}, "resume_session_at"},
 		{"resume_drops_turn_windows", windowsOS, &Options{ResumeDropsTurn: &bad}, "resume_drops_turn"},
+		{"session_id_windows", windowsOS, &Options{SessionID: &bad}, "session_id"},
+		{"autocompact_windows", windowsOS, &Options{Autocompact: &bad}, "autocompact"},
+		{"session_id_linux", "linux", &Options{SessionID: &bad}, ""},
 		{"resume_session_at_linux", "linux", &Options{ResumeSessionAt: &bad}, ""},
 		{"unset_windows", windowsOS, &Options{}, ""},
 	}

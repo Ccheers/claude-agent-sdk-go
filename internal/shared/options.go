@@ -335,6 +335,16 @@ type Options struct {
 	ForkSession          bool            `json:"fork_session,omitempty"`
 	SettingSources       []SettingSource `json:"setting_sources,omitempty"`
 
+	// SessionID is the ID the CLI gives the session (--session-id). It must
+	// be a UUID. Nil or empty lets the CLI choose one. With Resume and
+	// ForkSession it names the forked copy.
+	SessionID *string `json:"session_id,omitempty"`
+
+	// Autocompact sets the context size at which the CLI compacts the
+	// conversation by itself (--autocompact): "auto", or a token count such
+	// as "600000". Nil or empty keeps the CLI default.
+	Autocompact *string `json:"autocompact,omitempty"`
+
 	// Skills controls which filesystem-discovered Skills are exposed to the model.
 	// Accepts the string "all" (SkillsAll) to enable every discovered Skill, a
 	// []string of Skill names to enable only those, or an empty []string{} to
@@ -366,6 +376,17 @@ type Options struct {
 	// MCP Integration
 	McpServers map[string]McpServerConfig `json:"mcp_servers,omitempty"`
 
+	// McpConfigPath is where the SDK writes the MCP config file it passes to
+	// the CLI as --mcp-config. Nil or empty writes a temporary file in the
+	// system temp directory. The file is only written when McpServers is set,
+	// is readable by the owner alone, and is removed when the transport closes.
+	McpConfigPath *string `json:"mcp_config_path,omitempty"`
+
+	// StrictMcpConfig makes the CLI use only the MCP servers of McpServers
+	// (--strict-mcp-config) and ignore every other MCP configuration, such
+	// as the user's and the project's.
+	StrictMcpConfig bool `json:"strict_mcp_config,omitempty"`
+
 	// Sandbox Configuration
 	Sandbox *SandboxSettings `json:"sandbox,omitempty"`
 
@@ -378,6 +399,16 @@ type Options struct {
 	// ExtraEnv specifies additional environment variables for the subprocess.
 	// These are merged with the system environment variables.
 	ExtraEnv map[string]string `json:"extra_env,omitempty"`
+
+	// DropInheritedEnvPrefixes drops every variable the subprocess would
+	// inherit from this process whose name starts with one of these prefixes.
+	// ExtraEnv and the variables the SDK sets itself are added afterwards, so
+	// they are never dropped.
+	DropInheritedEnvPrefixes []string `json:"drop_inherited_env_prefixes,omitempty"`
+
+	// DropInheritedEnv drops the inherited variables with exactly these names.
+	// It follows the same rules as DropInheritedEnvPrefixes.
+	DropInheritedEnv []string `json:"drop_inherited_env,omitempty"`
 
 	// OutputFormat specifies structured output format with JSON schema.
 	// When set, Claude's response will conform to the provided schema.

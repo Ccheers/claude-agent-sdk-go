@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/severity1/claude-agent-sdk-go/internal/control"
 	"github.com/severity1/claude-agent-sdk-go/internal/shared"
 	"github.com/severity1/claude-agent-sdk-go/internal/subprocess"
 )
@@ -25,6 +26,10 @@ type Client interface {
 	Query(ctx context.Context, prompt string) error
 	QueryWithSession(ctx context.Context, prompt string, sessionID string) error
 	QueryStream(ctx context.Context, messages <-chan StreamMessage) error
+	// SendMessage writes one message to the CLI and returns only when the
+	// write has finished: nil means the CLI process received the message.
+	// Unlike QueryStream, a failed write is returned here, to the caller.
+	SendMessage(ctx context.Context, message StreamMessage) error
 	ReceiveMessages(ctx context.Context) <-chan Message
 	ReceiveResponse(ctx context.Context) MessageIterator
 	Interrupt(ctx context.Context) error
@@ -79,6 +84,9 @@ type Client interface {
 	GetStreamIssues() []StreamIssue
 	GetStreamStats() StreamStats
 	GetServerInfo(ctx context.Context) (map[string]interface{}, error)
+	// GetInitializeResponse returns the typed form of the initialize
+	// response the CLI sent during Connect: its commands, models and account.
+	GetInitializeResponse(ctx context.Context) (*InitializeResponse, error)
 	// Done returns a channel that is closed when the connected CLI process
 	// exits, on its own or through Disconnect. It does not wait for the
 	// ReceiveMessages channel: messages the CLI wrote before it exited can
@@ -333,6 +341,8 @@ func validateWindowsArgs(goos string, options *Options) error {
 		{"resume", options.Resume},
 		{"resume_session_at", options.ResumeSessionAt},
 		{"resume_drops_turn", options.ResumeDropsTurn},
+		{"session_id", options.SessionID},
+		{"autocompact", options.Autocompact},
 	}
 	for _, v := range values {
 		if v.value == nil {
@@ -545,6 +555,45 @@ func (c *ClientImpl) QueryStream(ctx context.Context, messages <-chan StreamMess
 	}()
 
 	return nil
+}
+
+// SendMessage writes one message to the CLI and returns only when the write
+// has finished. A nil error means the whole line reached the CLI's stdin; the
+// CLI may still queue it behind the turn that is running. A failed write is
+// returned to the caller, never through ReceiveResponse, so the caller knows
+// which message was lost.
+//
+// The message is written as given: set Type, Message and SessionID yourself,
+// and UUID to bind the reply to this send (the CLI echoes it back as
+// user_message_uuid). Use Query for a plain text prompt, and QueryStream to
+// hand over a channel of messages without waiting for each write.
+//
+// It returns an error when the client is not connected, a *ConnectionError
+// when the CLI process has exited (see Err), and ctx.Err() when ctx is done
+// before the write starts. Calls from several goroutines are safe; each
+// message is written whole, in the order the writes start.
+//
+// Example:
+//
+//	err := client.SendMessage(ctx, claudecode.StreamMessage{
+//	    Type:      "user",
+//	    UUID:      messageID,
+//	    Message:   map[string]interface{}{"role": "user", "content": "What is Go?"},
+//	    SessionID: "default",
+//	})
+func (c *ClientImpl) SendMessage(ctx context.Context, message StreamMessage) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	transport, err := c.liveTransport()
+	if err != nil {
+		return err
+	}
+
+	// Without the mutex, so a write that waits on a full pipe never blocks
+	// Disconnect or other operations.
+	return transport.SendMessage(ctx, message)
 }
 
 // ReceiveMessages returns a channel of incoming messages.
@@ -937,4 +986,31 @@ func (c *ClientImpl) GetServerInfo(_ context.Context) (map[string]interface{}, e
 		return source.InitializationResult(), nil
 	}
 	return nil, nil
+}
+
+// GetInitializeResponse returns the typed form of the initialize response the
+// CLI sent during Connect: the slash commands, the selectable models and the
+// account. Raw holds the whole response, as GetServerInfo returns it, for the
+// fields without a typed form. Each call returns a copy. It returns nil when
+// the transport does not keep the response, and an error when the client is
+// not connected.
+//
+// The CLI answers initialize before any message is sent, so a host can read
+// the model list from a session it then closes without spending a turn.
+//
+// Example:
+//
+//	resp, err := client.GetInitializeResponse(ctx)
+//	if err != nil || resp == nil {
+//	    return
+//	}
+//	for _, model := range resp.Models {
+//	    fmt.Println(model.Value, model.DisplayName)
+//	}
+func (c *ClientImpl) GetInitializeResponse(ctx context.Context) (*InitializeResponse, error) {
+	info, err := c.GetServerInfo(ctx)
+	if err != nil || info == nil {
+		return nil, err
+	}
+	return control.ParseInitializeResponse(info), nil
 }

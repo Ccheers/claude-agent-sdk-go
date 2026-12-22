@@ -1998,3 +1998,82 @@ func TestCommonCLILocationsWindowsNativeOnly(t *testing.T) {
 }
 
 func boolPtr(b bool) *bool { return &b }
+
+const testSessionID = "11111111-2222-4333-8444-555555555555"
+
+// TestSessionIDStrictMcpAndAutocompactFlags pins the flags of
+// Options.SessionID, StrictMcpConfig and Autocompact.
+func TestSessionIDStrictMcpAndAutocompactFlags(t *testing.T) {
+	sessionID := testSessionID
+	window := "600000"
+	auto := "auto"
+	empty := ""
+	resume := "session-123"
+
+	tests := []struct {
+		name     string
+		options  *shared.Options
+		validate func(t *testing.T, cmd []string)
+	}{
+		{
+			name:    "unset_sends_no_flag",
+			options: &shared.Options{},
+			validate: func(t *testing.T, cmd []string) {
+				assertNoArgWithPrefix(t, cmd, "--session-id")
+				assertNoArgWithPrefix(t, cmd, "--strict-mcp-config")
+				assertNoArgWithPrefix(t, cmd, "--autocompact")
+			},
+		},
+		{
+			// One token each: a separate value could parse as a flag of its own.
+			name:    "all_three",
+			options: &shared.Options{SessionID: &sessionID, StrictMcpConfig: true, Autocompact: &window},
+			validate: func(t *testing.T, cmd []string) {
+				assertContainsArg(t, cmd, "--session-id="+testSessionID)
+				assertNotContainsArg(t, cmd, "--session-id")
+				assertContainsArg(t, cmd, "--strict-mcp-config")
+				assertContainsArg(t, cmd, "--autocompact=600000")
+				assertNotContainsArg(t, cmd, "--autocompact")
+			},
+		},
+		{
+			name:    "autocompact_auto",
+			options: &shared.Options{Autocompact: &auto},
+			validate: func(t *testing.T, cmd []string) {
+				assertContainsArg(t, cmd, "--autocompact=auto")
+			},
+		},
+		{
+			name:    "strict_mcp_config_off",
+			options: &shared.Options{StrictMcpConfig: false},
+			validate: func(t *testing.T, cmd []string) {
+				assertNoArgWithPrefix(t, cmd, "--strict-mcp-config")
+			},
+		},
+		{
+			// A fork under a chosen ID: resume the source, fork, name the copy.
+			name:    "session_id_with_fork",
+			options: &shared.Options{Resume: &resume, ForkSession: true, SessionID: &sessionID},
+			validate: func(t *testing.T, cmd []string) {
+				assertContainsArg(t, cmd, "--resume=session-123")
+				assertContainsArg(t, cmd, "--fork-session")
+				assertContainsArg(t, cmd, "--session-id="+testSessionID)
+			},
+		},
+		{
+			// An empty value is the same as an unset one.
+			name:    "empty_values_send_no_flag",
+			options: &shared.Options{SessionID: &empty, Autocompact: &empty},
+			validate: func(t *testing.T, cmd []string) {
+				assertNoArgWithPrefix(t, cmd, "--session-id")
+				assertNoArgWithPrefix(t, cmd, "--autocompact")
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			test.validate(t, BuildCommand("/usr/local/bin/claude", test.options))
+		})
+	}
+}

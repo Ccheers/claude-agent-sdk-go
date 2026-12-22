@@ -56,7 +56,7 @@ type Transport struct {
 	childPipeEnds []*os.File
 
 	// Temporary files (cleaned up on Close)
-	mcpConfigFile *os.File // Temporary MCP config file
+	mcpConfigPath string // SDK 写入的配置路径，调用方可能在握手后已删除文件。
 
 	// Message parsing
 	parser *parser.Parser
@@ -196,6 +196,7 @@ func (t *Transport) Connect(ctx context.Context) error {
 	args := cli.BuildCommand(t.cliPath, opts)
 	//nolint:gosec // G204: This is the core CLI SDK functionality - subprocess execution is required
 	t.cmd = exec.Command(args[0], args[1:]...)
+	cli.HideConsoleWindow(t.cmd)
 
 	// Set up environment and apply to command
 	t.cmd.Env = t.buildEnvironment()
@@ -203,6 +204,7 @@ func (t *Transport) Connect(ctx context.Context) error {
 	// Set working directory if specified
 	if t.options != nil && t.options.Cwd != nil {
 		if err := cli.ValidateWorkingDirectory(*t.options.Cwd); err != nil {
+			t.cleanup()
 			return err
 		}
 		t.cmd.Dir = *t.options.Cwd
@@ -218,6 +220,7 @@ func (t *Transport) Connect(ctx context.Context) error {
 
 	// Set up I/O pipes
 	if err := t.setupIoPipes(); err != nil {
+		t.cleanup()
 		return err
 	}
 

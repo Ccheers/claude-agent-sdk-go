@@ -110,11 +110,9 @@ func (t *Transport) cleanup() {
 		t.stderr = nil
 	}
 
-	if t.mcpConfigFile != nil {
-		// Clean up temporary MCP config file
-		_ = t.mcpConfigFile.Close()
-		_ = os.Remove(t.mcpConfigFile.Name()) // Ignore cleanup errors
-		t.mcpConfigFile = nil
+	if t.mcpConfigPath != "" {
+		_ = os.Remove(t.mcpConfigPath)
+		t.mcpConfigPath = ""
 	}
 
 	// Reset state

@@ -579,19 +579,12 @@ func (p *Protocol) Initialize(ctx context.Context) (*InitializeResponse, error) 
 		}
 
 		// Parse response
-		var initResp InitializeResponse
 		resultMap, _ := result.(map[string]any)
-		if cmds, ok := resultMap["supported_commands"].([]any); ok {
-			for _, cmd := range cmds {
-				if cmdStr, ok := cmd.(string); ok {
-					initResp.SupportedCommands = append(initResp.SupportedCommands, cmdStr)
-				}
-			}
-		}
+		initResp := ParseInitializeResponse(resultMap)
 
 		p.mu.Lock()
 		p.initialized = true
-		p.initResponse = &initResp
+		p.initResponse = initResp
 		p.initResult = resultMap
 		p.mu.Unlock()
 	})
