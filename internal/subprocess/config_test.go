@@ -398,12 +398,12 @@ func TestTransportMcpServerConfiguration(t *testing.T) {
 			},
 			validate: func(t *testing.T, transport *Transport) {
 				t.Helper()
-				if transport.mcpConfigFile == nil {
+				if transport.mcpConfigPath == "" {
 					t.Fatal("Expected MCP config file to be generated")
 				}
 
 				// Read and verify the generated config file
-				configData, err := os.ReadFile(transport.mcpConfigFile.Name())
+				configData, err := os.ReadFile(transport.mcpConfigPath)
 				if err != nil {
 					t.Fatalf("Failed to read MCP config file: %v", err)
 				}
@@ -447,11 +447,11 @@ func TestTransportMcpServerConfiguration(t *testing.T) {
 			},
 			validate: func(t *testing.T, transport *Transport) {
 				t.Helper()
-				if transport.mcpConfigFile == nil {
+				if transport.mcpConfigPath == "" {
 					t.Fatal("Expected MCP config file to be generated")
 				}
 
-				configPath := transport.mcpConfigFile.Name()
+				configPath := transport.mcpConfigPath
 
 				// Verify file exists while transport is connected
 				if _, err := os.Stat(configPath); os.IsNotExist(err) {
@@ -479,7 +479,7 @@ func TestTransportMcpServerConfiguration(t *testing.T) {
 			},
 			validate: func(t *testing.T, transport *Transport) {
 				t.Helper()
-				if transport.mcpConfigFile != nil {
+				if transport.mcpConfigPath != "" {
 					t.Error("MCP config file should not be generated when McpServers is empty")
 				}
 			},
@@ -503,10 +503,10 @@ func TestTransportMcpServerConfiguration(t *testing.T) {
 			},
 			validate: func(t *testing.T, transport *Transport) {
 				t.Helper()
-				if transport.mcpConfigFile == nil {
+				if transport.mcpConfigPath == "" {
 					t.Fatal("Expected MCP config file to be generated")
 				}
-				configData, err := os.ReadFile(transport.mcpConfigFile.Name())
+				configData, err := os.ReadFile(transport.mcpConfigPath)
 				if err != nil {
 					t.Fatalf("Failed to read MCP config file: %v", err)
 				}
@@ -546,10 +546,10 @@ func TestTransportMcpServerConfiguration(t *testing.T) {
 			},
 			validate: func(t *testing.T, transport *Transport) {
 				t.Helper()
-				if transport.mcpConfigFile == nil {
+				if transport.mcpConfigPath == "" {
 					t.Fatal("Expected MCP config file to be generated")
 				}
-				configData, err := os.ReadFile(transport.mcpConfigFile.Name())
+				configData, err := os.ReadFile(transport.mcpConfigPath)
 				if err != nil {
 					t.Fatalf("Failed to read MCP config file: %v", err)
 				}
@@ -881,10 +881,10 @@ func TestMcpConfigFileRemoved(t *testing.T) {
 		defer cancel()
 		transport := New(newTransportMockCLI(t), &shared.Options{McpServers: mcpConfigTestServers()}, "sdk-go")
 		connectTransportSafely(ctx, t, transport)
-		if transport.mcpConfigFile == nil {
+		if transport.mcpConfigPath == "" {
 			t.Fatal("no MCP config file after Connect")
 		}
-		path := transport.mcpConfigFile.Name()
+		path := transport.mcpConfigPath
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("config file missing while connected: %v", err)
 		}
@@ -910,6 +910,24 @@ func TestMcpConfigFileRemoved(t *testing.T) {
 			t.Fatalf("Close: %v", err)
 		}
 		assertGone(t, path)
+	})
+
+	t.Run("caller_removes_after_handshake", func(t *testing.T) {
+		ctx, cancel := setupTransportTestContext(t, 10*time.Second)
+		defer cancel()
+		path := filepath.Join(t.TempDir(), "mcp.json")
+		transport := New(newTransportMockCLI(t), &shared.Options{
+			McpServers:    mcpConfigTestServers(),
+			McpConfigPath: &path,
+		}, "sdk-go")
+		connectTransportSafely(ctx, t, transport)
+		defer disconnectTransportSafely(t, transport)
+
+		if err := os.Remove(path); err != nil {
+			t.Fatalf("握手后删除 MCP 配置文件: %v", err)
+		}
+		assertGone(t, path)
+		assertNoTransportError(t, transport.Interrupt(ctx))
 	})
 
 	t.Run("connect_fails_on_working_directory", func(t *testing.T) {

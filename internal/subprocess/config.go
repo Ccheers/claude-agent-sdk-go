@@ -16,7 +16,6 @@ import (
 
 // generateMcpConfigFile writes the MCP config file from options.McpServers, at
 // options.McpConfigPath or as a temporary file.
-// Returns the file path. The file is stored in t.mcpConfigFile for cleanup.
 func (t *Transport) generateMcpConfigFile() (string, error) {
 	// Build servers map, stripping Instance field from SDK servers for CLI serialization
 	// The CLI doesn't need the Go instance - it routes mcp_message requests to the SDK
@@ -71,10 +70,13 @@ func (t *Transport) generateMcpConfigFile() (string, error) {
 		return "", fmt.Errorf("failed to sync MCP config file: %w", err)
 	}
 
-	// Store for cleanup later
-	t.mcpConfigFile = tmpFile
-
-	return tmpFile.Name(), nil
+	// Windows 上写句柄未关闭时，调用方无法在握手后立即删除含凭据的配置。
+	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmpFile.Name())
+		return "", fmt.Errorf("failed to close MCP config file: %w", err)
+	}
+	t.mcpConfigPath = tmpFile.Name()
+	return t.mcpConfigPath, nil
 }
 
 // createMcpConfigFile opens the file generateMcpConfigFile writes: the path
